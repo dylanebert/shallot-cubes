@@ -1,7 +1,7 @@
 import { type App, type Loading, runApp, shallotDark } from "@dylanebert/shallot";
 import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
-import { IDLE, IDLE_MS, RECONNECT_MS } from "./hosted";
+import { IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
 import { ClientSession } from "./network";
 import { mountPanel } from "./panel";
@@ -130,6 +130,8 @@ async function playSolo(because: Notice) {
 function closed({ code, reason }: ServerClose, place: Place, admitted: boolean): Notice {
     if (reason === IDLE)
         return { text: `No input for ${IDLE_MS / 60_000} minutes.`, retry: "Rejoin", place };
+    if (reason === OVER_BUDGET)
+        return { text: "Rooms are closed until next month.", retry: "Try again", place };
     if (admitted) return { text: "The connection was lost.", retry: "Rejoin", place };
     if (code === SERVER_FULL_CLOSE_CODE)
         return { text: "Every room is full.", retry: "Try again", place };

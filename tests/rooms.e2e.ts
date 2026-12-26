@@ -188,6 +188,32 @@ for (const { name, use } of SIZES)
         });
     });
 
+test("at the budget the page goes solo, and the server stops and stays closed", async ({
+    page,
+}, info) => {
+    process.env.SHALLOT_DATA_DIR = info.outputPath("data");
+    try {
+        // About 5 seconds of running.
+        const server = await serve("--budget", "0.00006");
+        const [first] = servers;
+        const exit = new Promise((resolve) => first!.on("exit", resolve));
+        await visit(page, server);
+        await roomOf(page);
+        await expect(notice(page)).toContainText("Rooms are closed until next month.", {
+            timeout: 10_000,
+        });
+        await expect(title(page)).toHaveText("Playing solo");
+        await capture(page, "over-budget");
+        expect(await exit).toBe(0);
+        await serve("--budget", "0.00006", "--port", server.split(":")[1]!);
+        await button(page, "Try again").click();
+        await expect(title(page)).toHaveText("Joining…");
+        await expect(notice(page)).toContainText("Rooms are closed until next month.");
+    } finally {
+        delete process.env.SHALLOT_DATA_DIR;
+    }
+});
+
 test("with no server the page plays solo until a press finds one", async ({ page }) => {
     const server = await serve();
     crash();
