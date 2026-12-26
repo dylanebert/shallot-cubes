@@ -1,6 +1,9 @@
 import { type App, type Loading, runApp, shallotDark } from "@dylanebert/shallot";
+import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
+import { RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
+import { ClientSession } from "./network";
 import { mountPanel } from "./panel";
 import {
     endpoint,
@@ -11,6 +14,11 @@ import {
     solo,
     type Topology,
 } from "./runtime";
+
+/** How long an opening page waits for the server before it starts a solo game to wait in. */
+const GRACE_MS = 1000;
+/** How long the server has to answer. A stopped Machine starts in about 2 seconds or more. */
+const ANSWER_MS = 20_000;
 
 /** Why the page plays solo, and the room its one press asks for. */
 interface Notice {
@@ -119,59 +127,111 @@ async function playSolo(because: Notice) {
 }
 
 /** The server's close in the visitor's words. */
-function closed(error: ServerClose, place: Place): Notice {
-    if (error.code === 1008 && place.code)
+function closed({ code }: ServerClose, place: Place, admitted: boolean): Notice {
+    if (admitted) return { text: "The connection was lost.", retry: "Rejoin", place };
+    if (code === SERVER_FULL_CLOSE_CODE)
+        return { text: "Every room is full.", retry: "Try again", place };
+    if (code === 1013) return { text: "That room is full.", retry: "Try again", place };
+    if (code === 1008 && place.code)
         return { text: "That room has closed.", retry: "Quick join" };
-    if (error.code === 1013) return { text: "That room is full.", retry: "Try again", place };
     return { text: "The server didn't answer.", retry: "Try again", place };
 }
+
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function enter(place: Place) {
     title = "Joining…";
     notice = { text: "" };
     show();
-    // The room this page is in goes only once another is on its way.
-    room = undefined;
     const again = { code: place.code };
+    // Any request starts a stopped Machine, and its answer says the socket will open at once.
+    const answer = fetch(endpoint(server!, "/rooms"), {
+        signal: AbortSignal.timeout(ANSWER_MS),
+    }).then(
+        ({ ok }) => ok,
+        () => false,
+    );
+    if ((await Promise.race([answer, after(GRACE_MS)])) === undefined) {
+        if (!app) await start(await solo());
+        notice = { text: "The server is starting. Play here meanwhile." };
+        show();
+    }
+    if (!(await answer)) return playSolo(closed({} as ServerClose, again, false));
+
     let failure: ServerClose | undefined;
+    let dropped: { at: number; confirmed: number } | undefined;
     const joined = { place: again, code: "" };
+    const confirmed = () =>
+        app?.world.resource(ClientSession).client?.prediction.receiver.confirmed ?? -1;
     const arrived = () => {
         title = `Room ${joined.code}`;
         show();
+    };
+    const ended = (error: ServerClose) => {
+        failure ??= error;
+        if (room === joined)
+            next(async () => {
+                // A press may have changed rooms while this waited.
+                if (room === joined) await playSolo(closed(error, again, true));
+            });
     };
     const topology = hosted(server!, place, {
         room: (code) => {
             joined.code = code;
             if (room === joined) arrived();
         },
-        close(error) {
-            failure ??= error;
-            if (room === joined)
-                next(async () => {
-                    // A press may have changed rooms while this waited.
-                    if (room === joined) await playSolo(closed(error, again));
-                });
+        close: ended,
+        retry(delay, retry) {
+            dropped ??= { at: performance.now(), confirmed: confirmed() };
+            // The server holds the seat no longer than this, so another try would find it gone.
+            if (performance.now() - dropped.at > RECONNECT_MS) {
+                ended(new Error("The server stayed unreachable"));
+                return () => {};
+            }
+            title = "Reconnecting…";
+            show();
+            const timer = setTimeout(retry, delay);
+            return () => clearTimeout(timer);
         },
     });
+    room = undefined;
     try {
         await start(topology, true);
     } catch (error) {
         failure ??= error as Error;
     }
-    if (failure) {
+    if (failure || !app) {
         app?.dispose();
         app = undefined;
-        return playSolo(closed(failure, again));
+        return playSolo(closed(failure ?? new Error(), again, false));
     }
+    app.world.addSystem({
+        name: "show-resumed-room",
+        group: "simulation",
+        update() {
+            if (!dropped || confirmed() <= dropped.confirmed) return;
+            dropped = undefined;
+            arrived();
+        },
+    });
     room = joined;
+    notice = { text: "" };
     arrived();
     history.replaceState(null, "", roomLink(place.code));
 }
 
 async function create() {
-    const answer = await fetch(endpoint(server!, "/rooms"), { method: "POST" });
-    if (answer.ok) return enter(await answer.json());
-    notice = { text: "No private room is free." };
+    const alone = !room;
+    if (alone) title = "Joining…";
+    show();
+    const made = await fetch(endpoint(server!, "/rooms"), {
+        method: "POST",
+        signal: AbortSignal.timeout(ANSWER_MS),
+    }).catch(() => undefined);
+    if (made?.ok) return enter(await made.json());
+    // Whatever this page was playing goes on.
+    if (alone) title = "Playing solo";
+    notice = { text: made ? "No private room is free." : "The server didn't answer." };
 }
 
 if (server) next(() => enter({ code: page.searchParams.get("room") ?? undefined }));

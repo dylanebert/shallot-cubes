@@ -40,19 +40,41 @@ function recordingOptions(): RecordingOptions | undefined {
         : undefined;
 }
 
+/** A socket that neither opens nor fails in this long counts as no answer. */
+const OPEN_MS = 10_000;
+
 /** Plays in a room on the hosted server. */
 export function hosted(
     server: URL,
     place: Place,
-    on: { room?(code: string): void; close?(error: ServerClose): void } = {},
+    on: {
+        room?(code: string): void;
+        close?(error: ServerClose): void;
+        retry?(delay: number, retry: () => void): () => void;
+    } = {},
 ): Topology {
+    const plugin = client(HOSTED, {
+        url: endpoint(server, place),
+        recording: recordingOptions(),
+        onRoom: on.room,
+        onError: on.close,
+        retryAfter: on.retry,
+    });
     return {
-        plugin: client(HOSTED, {
-            url: endpoint(server, place),
-            recording: recordingOptions(),
-            onRoom: on.room,
-            onError: on.close,
-        }),
+        plugin: {
+            ...plugin,
+            async initialize(world, progress) {
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                const late = new Promise((_, reject) => {
+                    timer = setTimeout(() => reject(new Error("The socket did not open")), OPEN_MS);
+                });
+                try {
+                    await Promise.race([plugin.initialize!(world, progress), late]);
+                } finally {
+                    clearTimeout(timer);
+                }
+            },
+        },
         recordings(world) {
             const value = sessionRecording(world);
             return value ? [value] : [];

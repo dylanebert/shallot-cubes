@@ -11,7 +11,7 @@ test.afterEach(() => {
 });
 /** Starts the hosted server on a free port and returns its address. */
 async function serve(...args: string[]) {
-    const server = spawn("bun", ["server.ts", "--port", "0", "--host", "127.0.0.1", ...args], {
+    const server = spawn("bun", ["server.ts", "--host", "127.0.0.1", "--port", "0", ...args], {
         cwd: `${import.meta.dirname}/..`,
         stdio: ["ignore", "pipe", "inherit"],
     });
@@ -111,6 +111,89 @@ for (const { name, use } of SIZES)
             expect(await roomOf(page)).toBe(code);
         });
     });
+
+/** Makes a private room and holds its first seat. */
+async function privateRoom(server: string) {
+    const made = await fetch(`http://${server}/rooms`, { method: "POST" });
+    const { code, creator } = await made.json();
+    const seat = new WebSocket(`ws://${server}/?intent=join&code=${code}&creator=${creator}`);
+    await new Promise((resolve, reject) => {
+        seat.onmessage = resolve;
+        seat.onclose = reject;
+    });
+    return { code, seat };
+}
+/** Stops every server this test started, as a crash would. */
+const crash = () => {
+    for (const server of servers.splice(0)) server.kill("SIGKILL");
+};
+
+for (const { name, use } of SIZES)
+    test.describe(name, () => {
+        test.use(use);
+        test("with every room taken the page plays solo, says so and can try again", async ({
+            page,
+        }) => {
+            const server = await serve("--rooms", "1");
+            const { seat } = await privateRoom(server);
+            await visit(page, server);
+            await expect(notice(page)).toContainText("Every room is full.");
+            await expect(title(page)).toHaveText("Playing solo");
+            await expect(page.locator(".reticle")).toBeVisible();
+            await expectClear(page);
+            await capture(page, `${name}-full`);
+            await button(page, "Try again").click();
+            await expect(notice(page)).toContainText("Every room is full.");
+            seat.close(4000);
+            await button(page, "Try again").click();
+            await roomOf(page);
+        });
+        test("while the server starts the page plays solo, then joins by itself", async ({
+            page,
+        }) => {
+            const server = await serve();
+            let start = () => {};
+            const started = new Promise<void>((resolve) => {
+                start = resolve;
+            });
+            await page.route("**/rooms", async (route) => {
+                await started;
+                await route.continue();
+            });
+            await visit(page, server);
+            await expect(title(page)).toHaveText("Joining…");
+            await expect(notice(page)).toContainText("The server is starting.");
+            await expect(page.locator(".reticle")).toBeVisible();
+            await expect(page.locator("[data-shallot-loading]")).toHaveCount(0);
+            await capture(page, `${name}-joining`);
+            start();
+            await roomOf(page);
+            await expect(notice(page)).toBeHidden();
+        });
+    });
+
+test("with no server the page plays solo until a press finds one", async ({ page }) => {
+    const server = await serve();
+    crash();
+    await visit(page, server);
+    await expect(notice(page)).toContainText("The server didn't answer.");
+    await expect(page.locator(".reticle")).toBeVisible();
+    await capture(page, "unreachable");
+    await serve("--port", server.split(":")[1]!);
+    await button(page, "Try again").click();
+    await roomOf(page);
+});
+
+test("a server that stays away for 10 seconds leaves the page solo", async ({ page }) => {
+    const server = await serve();
+    await visit(page, server);
+    await roomOf(page);
+    crash();
+    await expect(title(page)).toHaveText("Reconnecting…");
+    await expect(notice(page)).toContainText("The connection was lost.", { timeout: 15_000 });
+    await expect(title(page)).toHaveText("Playing solo");
+    await expect(button(page, "Rejoin")).toBeEnabled();
+});
 
 test("a link to a closed room says so and offers another", async ({ page }) => {
     const server = await serve();
