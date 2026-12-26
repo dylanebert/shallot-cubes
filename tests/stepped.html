@@ -8,7 +8,7 @@ import { Teleported } from '@dylanebert/shallot/multiplayer';
 import { EDGE_GAME } from './edge-fixture';
 import { aimedCube, HeldCube } from '../src/cubes';
 import { AppPlugin } from '../src/app';
-import { Network, topology } from '../src/runtime';
+import { hosted, Network, solo } from '../src/runtime';
 import { ClientSession, scene } from '../src/network';
 import { LocalPlayer, PlayerInput } from '../src/player';
 import { hud } from '../src/hud';
@@ -19,7 +19,7 @@ const connection = edge ? await local(EDGE_GAME, {
  thinClients: [{ input(_world, sender, tick) {
   sender.record(tick + 12, 'input', [0, tick >= 125 && tick < 160 ? 1 : 0, -Math.PI / 2, 0, 0, 0, 0, 0]);
  }}],
-}) : await topology(params.get('server') ?? undefined, undefined,
+}) : params.has('server') ? hosted(new URL(params.get('server')), {}) : await solo(
  params.has('delayedStart') ? { minDelay:50, maxDelay:50, loss:0, duplication:0 } : undefined);
 const app = await createApp({ plugins: [connection.plugin, AppPlugin], pixelRatio: params.has('capture') ? 1 : 0.5, setup(world) {
  world.resource(Network).topology = connection;

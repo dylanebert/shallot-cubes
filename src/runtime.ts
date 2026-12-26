@@ -1,48 +1,72 @@
-import type { World } from "@dylanebert/shallot";
+import type { Plugin, World } from "@dylanebert/shallot";
 import {
     client,
     type LinkFaults,
     local,
     type RecordingOptions,
+    type SessionRecording,
     sessionRecording,
 } from "@dylanebert/shallot/multiplayer";
 import { startView } from "./arena";
+import { HOSTED } from "./hosted";
 import { GAME, GAME_VERSION } from "./network";
 
-export function connectionFailure(url: string) {
-    const host = new URL(url).hostname;
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(host);
-    const remedy = loopback
-        ? "From the example directory, start the server with bun server.ts --host 127.0.0.1 --port 3001 (see RUNNING.md), then reload with its address in ?server=."
-        : "Check that its server is running and reachable; see the Remote server section in RUNNING.md.";
-    return new Error(`No server answered at ${url}. The connection failed or closed. ${remedy}`);
+type ServerClose = Error & { code?: number; reason?: string };
+/** Which room to enter: any public one, or the one with this code. */
+export interface Place {
+    code?: string;
+    /** Proves this page made the room, so it takes the first seat. */
+    creator?: string;
 }
 
-export async function topology(
-    url?: string,
-    onError?: (error: Error) => void,
-    faults: LinkFaults = { minDelay: 0, maxDelay: 0, loss: 0, duplication: 0 },
-) {
-    const enabled =
-        typeof location !== "undefined" && new URLSearchParams(location.search).has("record");
-    const recording: RecordingOptions | undefined = enabled
+/** The server's endpoint for an HTTP path or, for a place, its room socket. */
+export function endpoint(server: URL, to: string | Place): string {
+    const url = new URL(typeof to === "string" ? to : "/", server);
+    const secure = ["https:", "wss:"].includes(server.protocol);
+    if (typeof to === "string") {
+        url.protocol = secure ? "https:" : "http:";
+        return url.href;
+    }
+    url.protocol = secure ? "wss:" : "ws:";
+    url.searchParams.set("intent", to.code ? "join" : "joinOrCreate");
+    if (to.code) url.searchParams.set("code", to.code);
+    if (to.creator) url.searchParams.set("creator", to.creator);
+    return url.href;
+}
+
+function recordingOptions(): RecordingOptions | undefined {
+    return typeof location !== "undefined" && new URLSearchParams(location.search).has("record")
         ? { gameVersion: GAME_VERSION, write() {} }
         : undefined;
-    if (url)
-        return {
-            plugin: client(GAME, {
-                url,
-                recording,
-                onError: () => onError?.(connectionFailure(url)),
-            }),
-            recordings: (world: World) => {
-                const value = sessionRecording(world);
-                return value ? [value] : [];
-            },
-            pump(_delta: number) {},
-            dispose() {},
-            faults: undefined,
-        };
+}
+
+/** Plays in a room on the hosted server. */
+export function hosted(
+    server: URL,
+    place: Place,
+    on: { room?(code: string): void; close?(error: ServerClose): void } = {},
+): Topology {
+    return {
+        plugin: client(HOSTED, {
+            url: endpoint(server, place),
+            recording: recordingOptions(),
+            onRoom: on.room,
+            onError: on.close,
+        }),
+        recordings(world) {
+            const value = sessionRecording(world);
+            return value ? [value] : [];
+        },
+        pump() {},
+        dispose() {},
+    };
+}
+
+/** Plays alone in this tab, with a server World of its own and a bot. */
+export async function solo(
+    faults: LinkFaults = { minDelay: 0, maxDelay: 0, loss: 0, duplication: 0 },
+): Promise<Topology> {
+    const recording = recordingOptions();
     const botView = startView(1);
     let grabs = 0;
     let throws = 0;
@@ -78,7 +102,13 @@ export async function topology(
         ],
     });
 }
-export type Topology = Awaited<ReturnType<typeof topology>>;
+export interface Topology {
+    plugin: Plugin;
+    recordings(world: World): SessionRecording[];
+    pump(delta: number): void;
+    dispose(): void;
+    faults?: LinkFaults;
+}
 export const Network = { create: (): { topology?: Topology } => ({}) };
 export function network(world: World) {
     const topology = world.resource(Network).topology;
