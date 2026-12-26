@@ -6,7 +6,8 @@
     "scripts": {
         "dev": "vite --host 127.0.0.1",
         "build": "vite build",
-        "preview": "vite preview --host 127.0.0.1"
+        "preview": "vite preview --host 127.0.0.1",
+        "test": "bun test ./src/*.node.ts"
     },
     "dependencies": {
         "@dylanebert/shallot": "file:vendor/shallot-e4e7ec2a.tgz"
