@@ -148,6 +148,22 @@ for (const { name, use } of SIZES)
             await button(page, "Try again").click();
             await roomOf(page);
         });
+        test("a player who stops playing goes solo and rejoins only by a press", async ({
+            page,
+        }) => {
+            const server = await serve("--idle-seconds", "3");
+            await visit(page, server);
+            await roomOf(page);
+            await expect(notice(page)).toContainText("No input for 3 minutes.");
+            await expect(title(page)).toHaveText("Playing solo");
+            await expect(page.locator(".reticle")).toBeVisible();
+            await capture(page, `${name}-idle`);
+            // Longer than the client extra's slowest retry.
+            await page.waitForTimeout(1500);
+            expect(await publicRooms(server)).toEqual([]);
+            await button(page, "Rejoin").click();
+            await roomOf(page);
+        });
         test("while the server starts the page plays solo, then joins by itself", async ({
             page,
         }) => {

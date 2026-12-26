@@ -6,3 +6,10 @@ export const RECONNECT_MS = 10_000;
 export const HOSTED: Game = { ...GAME, reconnectMs: RECONNECT_MS };
 /** Rooms one performance-1x core is budgeted for. */
 export const MAX_ROOMS = 5;
+
+/** The server's final close of a seat; its reason is one of the two below. Shallot never retries one. */
+export const SEAT_CLOSED = 4010;
+export const IDLE = "idle";
+export const OVER_BUDGET = "over-budget";
+/** A player without input this long gives up the seat, so a forgotten tab lets the Machine stop. */
+export const IDLE_MS = 3 * 60_000;
