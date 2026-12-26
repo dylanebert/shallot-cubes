@@ -20,6 +20,7 @@ import {
     PredictionPlugin,
     PredictionTarget,
     Replicate,
+    RoomBot,
     Teleported,
 } from "@dylanebert/shallot/multiplayer";
 import { Arena, ArenaPlugin, returnPlayer, SLOTS } from "./arena";
@@ -45,13 +46,22 @@ const PUBLIC = [Transform, GlobalTransform, Body, Shape, PredictionMotion, Telep
 export const ConnectionSlot = component("ConnectionSlot", { slot: u32 });
 /** Marks a client's own connection entity; disclosed only to that client, as lightyear's Controlled. */
 const OwnSeat = component("OwnSeat", {});
-export const SCHEMA = [...AVATAR, ConnectionSlot, OwnSeat];
-const Connections: Plugin = { name: "GameConnections", components: [ConnectionSlot, OwnSeat] };
+/** What everyone learns of a seat: whose avatar it is, and whether a bot holds it. */
+const SEAT = [ConnectionSlot, RoomBot];
+export const SCHEMA = [...AVATAR, ...SEAT, OwnSeat];
+const Connections: Plugin = { name: "GameConnections", components: [...SEAT, OwnSeat] };
 export const GAME_PLUGINS = [ArenaPlugin, PredictionPlugin, MultiplayerPlugin, Connections];
 export function scene(world: World) {
     const result = world.resource(Arena).entities;
     if (!result) throw new Error("Cube arena is not initialized");
     return result;
+}
+/** The seats taken in the World a client sees, its own included. */
+export function company(world: World) {
+    let people = 0;
+    let bots = 0;
+    for (const seat of world.query([ConnectionSlot])) world.has(seat, RoomBot) ? bots++ : people++;
+    return { people, bots };
 }
 export function validIntent(record: IntentRecord) {
     const v = record.values;
@@ -94,7 +104,7 @@ export function clearSeat(world: World, slot: number) {
     world.storage(GrabHand).consumed.set(player, 0);
     world.storage(GrabHand).thrown.set(player, 0);
 }
-export const GAME_VERSION = "multiplayer-8";
+export const GAME_VERSION = "cubes-1";
 export const GAME: Game = {
     plugins: GAME_PLUGINS,
     schema: SCHEMA,
@@ -120,7 +130,7 @@ export const GAME: Game = {
             ...SLOTS.map((owner) => new Map([[eid, owner === slot ? AVATAR : PUBLIC]])),
             ...SLOTS.map(
                 (owner) =>
-                    new Map([[eid, owner === slot ? [ConnectionSlot, OwnSeat] : [ConnectionSlot]]]),
+                    new Map([[eid, owner === slot ? [...SEAT, OwnSeat] : SEAT]]),
             ),
         ];
     },

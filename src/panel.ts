@@ -1,8 +1,8 @@
 /** What the room panel shows. */
 export interface View {
     title: string;
-    /** In a hosted room, so it has a link to copy and can be left. */
-    here?: boolean;
+    /** The hosted room's code. Without one there is no link to copy and nothing to leave. */
+    code?: string;
     /** Nothing can be pressed while a room is being entered or left. */
     busy?: boolean;
     notice?: string;
@@ -60,7 +60,8 @@ export function mountPanel(press: {
         show(view: View) {
             chrome.hidden = false;
             element("place").textContent = view.title;
-            element("here").hidden = !view.here;
+            element("here").hidden = !view.code;
+            element("room-code").textContent = view.code ?? "";
             element("notice").hidden = !view.notice;
             element("reason").textContent = view.notice ?? "";
             retry.hidden = !view.retry;

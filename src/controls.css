@@ -12,7 +12,8 @@
 .ec [open] > .panel-title::marker { content: '▼ '; }
 .ec .notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--line); }
 .ec .fields { display: grid; gap: 8px; padding: 8px 16px 16px; }
-.ec .pair { display: flex; gap: 8px; }
+.ec .pair { display: flex; align-items: center; gap: 8px; }
+.ec output { font: 400 13px/20px 'JetBrains Mono', ui-monospace, monospace; user-select: text; -webkit-user-select: text; }
 .ec .pair > :first-child { flex: 1; min-width: 0; }
 .ec button, .ec input { min-height: 32px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 2px; background: var(--raised); color: var(--ink); font: inherit; outline: none; }
 .ec button { flex: none; min-width: 44px; white-space: nowrap; }

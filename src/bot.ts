@@ -1,5 +1,5 @@
 import { GlobalTransform, type Plugin, type World } from "@dylanebert/shallot";
-import { type Game, Replicate, ServerSession } from "@dylanebert/shallot/multiplayer";
+import { type Game, Replicate, RoomBot, ServerSession } from "@dylanebert/shallot/multiplayer";
 import { SLOTS, startView } from "./arena";
 import { Cubes, HeldCube } from "./cubes";
 import { applyInput, clearSeat, ConnectionSlot, scene } from "./network";
@@ -83,6 +83,7 @@ function arrive(world: World, taken: number): Bot {
     const seat = taken === 1 ? 0 : 1;
     const entity = world.create();
     world.add(entity, ConnectionSlot, { slot: seat });
+    world.add(entity, RoomBot);
     world.add(entity, Replicate, { rule: SLOTS.length + 1 + seat });
     return {
         seat,

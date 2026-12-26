@@ -3,7 +3,7 @@ import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
 import { IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
-import { ClientSession } from "./network";
+import { ClientSession, company } from "./network";
 import { mountPanel } from "./panel";
 import {
     endpoint,
@@ -56,7 +56,7 @@ const panel = server
 function show() {
     panel?.show({
         title,
-        here: !!room,
+        code: room?.code,
         busy,
         notice: notice.text,
         retry: notice.retry,
@@ -167,8 +167,13 @@ async function enter(place: Place) {
     const joined = { place: again, code: "" };
     const confirmed = () =>
         app?.world.resource(ClientSession).client?.prediction.receiver.confirmed ?? -1;
-    const arrived = () => {
-        title = `Room ${joined.code}`;
+    const present = () => {
+        const { people, bots } = company(app!.world);
+        // Before the first image the room looks empty.
+        const now =
+            people > 1 ? `${people} playing` : bots ? "Playing with a bot" : people ? "In a room" : title;
+        if (now === title) return;
+        title = now;
         show();
     };
     const ended = (error: ServerClose) => {
@@ -182,7 +187,7 @@ async function enter(place: Place) {
     const topology = hosted(server!, place, {
         room: (code) => {
             joined.code = code;
-            if (room === joined) arrived();
+            if (room === joined) show();
         },
         close: ended,
         retry(delay, retry) {
@@ -210,17 +215,17 @@ async function enter(place: Place) {
         return playSolo(closed(failure ?? new Error(), again, false));
     }
     app.world.addSystem({
-        name: "show-resumed-room",
+        name: "show-company",
         group: "simulation",
         update() {
-            if (!dropped || confirmed() <= dropped.confirmed) return;
+            if (dropped && confirmed() <= dropped.confirmed) return;
             dropped = undefined;
-            arrived();
+            present();
         },
     });
     room = joined;
     notice = { text: "" };
-    arrived();
+    present();
     history.replaceState(null, "", roomLink(place.code));
 }
 

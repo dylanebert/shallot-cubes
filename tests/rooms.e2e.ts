@@ -35,10 +35,11 @@ const publicRooms = async (server: string): Promise<{ code: string; clients: num
 const title = (page: Page) => page.locator("#place");
 const notice = (page: Page) => page.locator("#notice");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-/** The code of the room the page says it is in. */
+/** The code of the room the page is in, which its panel holds. */
 async function roomOf(page: Page) {
-    await expect(title(page)).toHaveText(/^Room [0-9A-Z]{10}$/);
-    return (await title(page).textContent())!.slice(5);
+    const code = page.locator("#room-code");
+    await expect(code).toHaveText(/^[0-9A-Z]{10}$/);
+    return (await code.textContent())!;
 }
 async function capture(page: Page, name: string) {
     const directory = process.env.CAPTURE_DIR;
@@ -65,15 +66,21 @@ for (const { name, use } of SIZES)
             const server = await serve();
             await visit(page, server);
             const code = await roomOf(page);
+            await expect(title(page)).toHaveText("Playing with a bot");
+            await capture(page, `${name}-room-bot`);
             const other = await context.newPage();
             await visit(other, server);
             expect(await roomOf(other)).toBe(code);
             expect(await publicRooms(server)).toMatchObject([{ code, clients: 2 }]);
-            await capture(page, `${name}-room`);
+            for (const each of [page, other]) await expect(title(each)).toHaveText("2 playing");
+            await capture(page, `${name}-room-two`);
             await title(page).click();
             await expect(button(page, "Copy link")).toBeVisible();
             await expectClear(page);
             await capture(page, `${name}-panel`);
+            await title(other).click();
+            await button(other, "Leave").click();
+            await expect(title(page)).toHaveText("Playing with a bot");
         });
 
         test("a private link brings a friend in, who can leave and come back", async ({
@@ -86,7 +93,7 @@ for (const { name, use } of SIZES)
             const first = await roomOf(page);
             await title(page).click();
             await button(page, "New private room").click();
-            await expect(title(page)).not.toHaveText(`Room ${first}`);
+            await expect(page.locator("#room-code")).not.toHaveText(first);
             const code = await roomOf(page);
             expect(await publicRooms(server)).toEqual([]);
             await button(page, "Copy link").click();

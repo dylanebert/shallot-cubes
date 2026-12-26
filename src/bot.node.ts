@@ -6,7 +6,7 @@ import { seededRooms } from "../tests/rooms";
 import { startPosition } from "./arena";
 import { withBot } from "./bot";
 import { HeldCube } from "./cubes";
-import { GAME, scene } from "./network";
+import { company, GAME, scene } from "./network";
 
 setDefaultTimeout(TIMEOUT.node);
 
@@ -16,12 +16,15 @@ test("the bot plays while one player is in the room and never takes a seat", asy
         const first = await rooms.join();
         rooms.step(60);
         expect(first.taken().sort()).toEqual([0, 1]);
+        expect(company(first.world)).toEqual({ people: 1, bots: 1 });
         // The host counts one seat: a bot is neither a player nor a connection.
         expect(rooms.host.list()).toMatchObject([{ clients: 1 }]);
 
         const second = await rooms.join();
         expect(second.client().slot).toBe(1);
         expect(first.taken().sort()).toEqual([0, 1]);
+        for (const { world } of [first, second])
+            expect(company(world)).toEqual({ people: 2, bots: 0 });
         const { translation } = second.world.get(
             scene(second.world).players[1]!.player,
             GlobalTransform,
