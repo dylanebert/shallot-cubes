@@ -32,30 +32,92 @@ const visit = (page: Page, server: string, room = "") =>
 const publicRooms = async (server: string): Promise<{ code: string; clients: number }[]> =>
     (await fetch(`http://${server}/rooms`)).json();
 
-test("two pages that open the plain link share a public room", async ({ page, context }) => {
-    const server = await serve();
-    await visit(page, server);
-    await visit(await context.newPage(), server);
-    await expect.poll(() => publicRooms(server)).toMatchObject([{ clients: 2 }]);
-});
-
-/** Makes a private room and holds its first seat, as the friend who sends the link would. */
-async function privateRoom(server: string): Promise<string> {
-    const made = await fetch(`http://${server}/rooms`, { method: "POST" });
-    const { code, creator } = await made.json();
-    const seat = new WebSocket(`ws://${server}/?intent=join&code=${code}&creator=${creator}`);
-    await new Promise((resolve, reject) => {
-        // The first message follows admission, which ends the creator's hold on the first seat.
-        seat.onmessage = resolve;
-        seat.onclose = reject;
-    });
-    return code;
+const title = (page: Page) => page.locator("#place");
+const notice = (page: Page) => page.locator("#notice");
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** The code of the room the page says it is in. */
+async function roomOf(page: Page) {
+    await expect(title(page)).toHaveText(/^Room [0-9A-Z]{10}$/);
+    return (await title(page).textContent())!.slice(5);
 }
+async function capture(page: Page, name: string) {
+    const directory = process.env.CAPTURE_DIR;
+    if (directory) await page.screenshot({ path: `${directory}/${name}.png` });
+}
+/** The open panel stays in the top third, clear of the reticle, stick and buttons. */
+async function expectClear(page: Page) {
+    const box = (await page.locator(".ec.controls").boundingBox())!;
+    const { width, height } = page.viewportSize()!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThan(height / 2 - 40);
+}
+const SIZES = [
+    { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+    { name: "phone", use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
+];
 
-test("a room link enters that private room rather than a public one", async ({ page }) => {
+for (const { name, use } of SIZES)
+    test.describe(name, () => {
+        test.use(use);
+
+        test("two pages that open the plain link share a room", async ({ page, context }) => {
+            const server = await serve();
+            await visit(page, server);
+            const code = await roomOf(page);
+            const other = await context.newPage();
+            await visit(other, server);
+            expect(await roomOf(other)).toBe(code);
+            expect(await publicRooms(server)).toMatchObject([{ code, clients: 2 }]);
+            await capture(page, `${name}-room`);
+            await title(page).click();
+            await expect(button(page, "Copy link")).toBeVisible();
+            await expectClear(page);
+            await capture(page, `${name}-panel`);
+        });
+
+        test("a private link brings a friend in, who can leave and come back", async ({
+            page,
+            context,
+        }) => {
+            await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+            const server = await serve();
+            await visit(page, server);
+            const first = await roomOf(page);
+            await title(page).click();
+            await button(page, "New private room").click();
+            await expect(title(page)).not.toHaveText(`Room ${first}`);
+            const code = await roomOf(page);
+            expect(await publicRooms(server)).toEqual([]);
+            await button(page, "Copy link").click();
+            await expect(button(page, "Link copied")).toBeVisible();
+            const friend = await context.newPage();
+            await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
+            expect(await roomOf(friend)).toBe(code);
+
+            await title(friend).click();
+            await button(friend, "Leave").click();
+            await expect(title(friend)).toHaveText("Playing solo");
+            await expect(notice(friend)).toContainText("You left the room.");
+            await expectClear(friend);
+            await capture(friend, `${name}-left`);
+            // The code just left waits in the field.
+            await button(friend, "Join").click();
+            expect(await roomOf(friend)).toBe(code);
+
+            // A reload is the same visitor coming back, even as the room's only one.
+            await friend.close();
+            await page.reload();
+            expect(await roomOf(page)).toBe(code);
+        });
+    });
+
+test("a link to a closed room says so and offers another", async ({ page }) => {
     const server = await serve();
-    const code = await privateRoom(server);
-    await visit(page, server, code);
-    await expect(page.locator("[data-shallot-loading]")).toHaveCount(0);
-    expect(await publicRooms(server)).toEqual([]);
+    await visit(page, server, "ABCDEFGHJK");
+    await expect(title(page)).toHaveText("Playing solo");
+    await expect(notice(page)).toContainText("That room has closed.");
+    await button(page, "Quick join").click();
+    await roomOf(page);
+    await expect(notice(page)).toBeHidden();
 });

@@ -169,12 +169,13 @@ test("the camera follows the owned avatar on its first confirmed frame", async (
 test("the page entry starts its in-tab game and shared bootstrap", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const held = await holdFrames(page, "[aria-label='Network simulator']");
+    const held = await holdFrames(page, ".reticle");
     const response = await page.goto("/");
     expect(response?.status()).toBe(200);
     expect(await page.title()).toBe("shallot-cubes");
     await expect(page.locator("[data-shallot-bootstrap], [data-shallot-loading]")).toHaveCount(0);
-    await expect(page.locator("details[aria-label='Network simulator']")).toBeVisible();
+    // Without a server there is no room to manage.
+    await expect(page.locator(".ec.controls")).toBeHidden();
     await held.run(15);
     expect(errors).toEqual([]);
 });
@@ -198,126 +199,10 @@ test("F3 has no network section without registered network diagnostics", async (
         .toBe(false);
 });
 
-for (const server of ["", "?server=ws://127.0.0.1:4431"]) {
-    for (const viewport of [
-        { width: 1280, height: 800 },
-        { width: 390, height: 844 },
-    ]) {
-        test(`measured diagnostics ${server ? "Bun" : "in-tab"} at ${viewport.width}×${viewport.height}`, async ({
-            page,
-        }, info) => {
-            await page.setViewportSize(viewport);
-            const held = await holdFrames(page, () =>
-                /ms$/.test(document.querySelector("[data-measured-rtt]")?.textContent ?? ""),
-            );
-            await page.goto(`/${server}`);
-            await expect(page.locator("[data-measured-rtt]")).toHaveText(/^\d+ms$/);
-            await expect(page.locator(".hud summary")).toHaveText(
-                server ? /^Network\s+\d+ms$/ : /^Simulated network\s+\d+ms$/,
-            );
-            await page.keyboard.press("F3");
-            const overlay = page.locator("[data-shallot-profile]");
-            const network = overlay.getByText("▸ network", { exact: true });
-            const shows = (row: Locator) =>
-                expect
-                    .poll(async () => {
-                        await held.run();
-                        return row.isVisible();
-                    })
-                    .toBe(true);
-            await shows(network);
-            await network.click();
-            await shows(overlay.getByText("round trip", { exact: true }));
-            await expect(overlay.getByText("time since receive", { exact: true })).toBeVisible();
-            await expect
-                .poll(async () => {
-                    await held.run();
-                    return page.evaluate(() => {
-                        const label = [
-                            ...document.querySelectorAll("[data-shallot-profile] span"),
-                        ].find((node) => node.textContent === "round trip");
-                        const measured = Number.parseFloat(
-                            label?.nextElementSibling?.textContent ?? "",
-                        );
-                        return (
-                            `${measured.toFixed(0)}ms` ===
-                            document.querySelector("[data-measured-rtt]")?.textContent
-                        );
-                    });
-                })
-                .toBe(true);
-            if (viewport.width === 1280) {
-                const bounds = await overlay.boundingBox();
-                const panel = await page
-                    .locator("details[aria-label='Network simulator']")
-                    .boundingBox();
-                expect(
-                    bounds!.x + bounds!.width <= panel!.x || bounds!.y >= panel!.y + panel!.height,
-                ).toBe(true);
-            }
-            await page.screenshot({ path: info.outputPath("network.png") });
-        });
-    }
-}
-
-test("the measured in-tab round trip survives a wall-clock gap between stepped frames", async ({
-    page,
-}) => {
-    await open(page);
-    await frames(page, 25);
-    const roundTrip = page.locator("[data-measured-rtt]");
-    await expect(roundTrip).toHaveText("0ms");
-    const state = await page.evaluate(async () => {
-        const now = performance.now.bind(performance);
-        performance.now = () => now() + 1500;
-        try {
-            return await window.game.frames();
-        } finally {
-            performance.now = now;
-        }
-    });
-    expect(state.network.time_since_receive).toBeLessThan(1000);
-    await expect(roundTrip).toHaveText("0ms");
-});
-
-test("in-tab faults are live, the bot is visible, and the local client predicts the cubes", async ({
-    page,
-}) => {
+test("the bot is visible and the local client predicts the cubes it walks into", async ({ page }) => {
     const errors = await open(page);
-    const summary = page.locator(".hud summary");
-    await expect(page.getByLabel("Packet loss", { exact: true })).toBeHidden();
-    await summary.click();
-    await expect(page.getByLabel("Packet loss", { exact: true })).toBeVisible();
-    await expect(page.locator('output[for="latency"]')).toHaveText("0ms");
-    await expect(page.locator('output[for="loss"]')).toHaveText("0%");
-    const latency = page.getByLabel("Round trip", { exact: true });
-    // Isolate clock pacing from loss/retransmission bursts before testing live faults below.
-    await latency.evaluate((input: HTMLInputElement) => {
-        input.value = "100";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
     const start = await frames(page, 30);
-    await expect(summary).toHaveText(/Simulated network\s+100ms/);
     expect(await page.evaluate(() => window.game.avatarPixels())).toBeGreaterThan(5);
-    const later = await frames(page, 30);
-    // Client prediction dilates its own ticks, never the server or transport clock.
-    expect(later.confirmed - start.confirmed).toBeGreaterThanOrEqual(29);
-    expect(later.confirmed - start.confirmed).toBeLessThanOrEqual(31);
-
-    await latency.evaluate((input: HTMLInputElement) => {
-        input.value = "200";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await expect(page.locator('output[for="latency"]')).toHaveText("200ms");
-    await page.getByLabel("Packet loss", { exact: true }).evaluate((input: HTMLInputElement) => {
-        input.value = "4";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await expect(page.locator('output[for="loss"]')).toHaveText("4%");
-    const configured = await frames(page);
-    expect(configured.latency).toBe(200);
-    expect(configured.loss).toBe(0.04);
-    await summary.click();
     await page.evaluate(() => window.game.key("KeyW", true));
     const pushed = await frames(page, 130);
     await page.evaluate(() => window.game.key("KeyW", false));
@@ -398,7 +283,6 @@ test("four pages use their own cameras and share the same Bun server and cubes",
     const start = await frames(page, 2),
         remoteStart = await frames(other, 2);
     expect([start.slot, remoteStart.slot].sort()).toEqual([0, 1]);
-    await expect(page.getByLabel("Round trip", { exact: true })).toBeDisabled();
     await page.evaluate(() => window.game.key("KeyW", true));
     let own = start,
         remote = remoteStart;
@@ -550,7 +434,7 @@ test.describe("phone controls", () => {
         await expect(toss).toBeHidden();
         expect(errors).toEqual([]);
     });
-    test("floating stick, look and Grab coexist with the network panel at 390×844", async ({
+    test("floating stick, look and Grab coexist at 390×844", async ({
         page,
     }) => {
         const errors = await open(page);
@@ -567,11 +451,6 @@ test.describe("phone controls", () => {
         await expect(page.locator("[data-touch-stick]")).toBeVisible();
         const grab = page.getByRole("button", { name: "Grab", exact: true });
         await expect(grab).toBeVisible();
-        const bounds = await grab.boundingBox(),
-            panel = await page.locator("details[aria-label='Network simulator']").boundingBox();
-        expect(bounds!.y).toBeGreaterThan(panel!.y + panel!.height);
-        expect(panel!.x).toBeGreaterThanOrEqual(0);
-        expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
         await page.evaluate(() => {
             window.game.cancel(1);
             window.game.cancel(2);

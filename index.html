@@ -19,6 +19,26 @@
     <body>
         <canvas id="canvas"></canvas>
         <div data-shallot-bootstrap data-state="loading" role="status">Loading…</div>
+        <aside class="ec controls" aria-label="Room" hidden>
+            <details id="panel">
+                <summary class="panel-title" id="place" tabindex="-1"></summary>
+                <div class="fields">
+                    <div class="pair" id="here">
+                        <button id="copy" tabindex="-1">Copy link</button>
+                        <button id="leave" tabindex="-1">Leave</button>
+                    </div>
+                    <button id="create" tabindex="-1">New private room</button>
+                    <form class="pair" id="join">
+                        <input id="code" type="text" tabindex="-1" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+                        <button tabindex="-1">Join</button>
+                    </form>
+                </div>
+            </details>
+            <div class="notice" id="notice" hidden>
+                <span id="reason" role="status"></span>
+                <button id="retry" tabindex="-1"></button>
+            </div>
+        </aside>
         <script src="/startup.js"></script>
         <script type="module" src="./src/main.ts"></script>
     </body>

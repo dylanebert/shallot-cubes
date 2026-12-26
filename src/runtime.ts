@@ -11,7 +11,7 @@ import { startView } from "./arena";
 import { HOSTED } from "./hosted";
 import { GAME, GAME_VERSION } from "./network";
 
-type ServerClose = Error & { code?: number; reason?: string };
+export type ServerClose = Error & { code?: number; reason?: string };
 /** Which room to enter: any public one, or the one with this code. */
 export interface Place {
     code?: string;
