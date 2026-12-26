@@ -165,6 +165,22 @@ function arena(world: World) {
     return { players, cubes };
 }
 
+/** Puts a seat's avatar back at its start, standing still with empty hands. */
+export function returnPlayer(world: World, seat: number) {
+    const { player } = world.resource(Arena).entities!.players[seat]!;
+    dropCube(world, seat + 1);
+    const character = world.storage(Character);
+    character.velocity.set(player, 0, 0, 0, 0);
+    character.groundState.set(player, GroundState.InAir);
+    if (world.has(player, PlayerMotion)) {
+        const motion = world.storage(PlayerMotion);
+        motion.carry.set(player, 0, 0, 0, 0);
+        motion.buffer.set(player, 0);
+        motion.coyote.set(player, 0);
+    }
+    returnBody(world, player, world.get(player, ArenaSpawn)!.position);
+}
+
 export const ArenaPlugin: Plugin = {
     name: "Cube arena",
     dependencies: [PlayerPlugin, Cubes],
@@ -185,20 +201,10 @@ export const ArenaPlugin: Plugin = {
                     held.lastSeat.set(cube, 0);
                     returnBody(world, cube, [x, cubeReturnHeight(world, cube, x, y, z), z]);
                 }
-                const character = world.storage(Character);
                 for (const [seat, { player }] of arena!.players.entries()) {
                     if (height.get(player) >= KILL_HEIGHT || (predicts && !predicts(player)))
                         continue;
-                    dropCube(world, seat + 1);
-                    character.velocity.set(player, 0, 0, 0, 0);
-                    character.groundState.set(player, GroundState.InAir);
-                    if (world.has(player, PlayerMotion)) {
-                        const motion = world.storage(PlayerMotion);
-                        motion.carry.set(player, 0, 0, 0, 0);
-                        motion.buffer.set(player, 0);
-                        motion.coyote.set(player, 0);
-                    }
-                    returnBody(world, player, world.get(player, ArenaSpawn)!.position);
+                    returnPlayer(world, seat);
                 }
             },
         },

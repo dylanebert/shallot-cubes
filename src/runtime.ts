@@ -7,7 +7,7 @@ import {
     type SessionRecording,
     sessionRecording,
 } from "@dylanebert/shallot/multiplayer";
-import { startView } from "./arena";
+import { withBot } from "./bot";
 import { HOSTED } from "./hosted";
 import { GAME, GAME_VERSION } from "./network";
 
@@ -62,44 +62,18 @@ export function hosted(
     };
 }
 
+/** The game as one tab plays it: a lone player always has the bot. */
+export const SOLO = withBot(GAME);
+
 /** Plays alone in this tab, with a server World of its own and a bot. */
 export async function solo(
     faults: LinkFaults = { minDelay: 0, maxDelay: 0, loss: 0, duplication: 0 },
 ): Promise<Topology> {
     const recording = recordingOptions();
-    const botView = startView(1);
-    let grabs = 0;
-    let throws = 0;
-    return local(GAME, {
+    return local(SOLO, {
         seed: 0x51a1107,
         recording: recording ? () => recording : undefined,
         faults,
-        thinClients: [
-            {
-                seed: 812,
-                input(_world, sender, tick) {
-                    const phase = tick % 300;
-                    if (phase === 90) grabs++;
-                    if (phase === 180) throws++;
-                    const swing =
-                        Math.max(0, Math.min(1, (phase - 116) / 54)) *
-                        Math.max(0, Math.min(1, (240 - phase) / 50));
-                    const lift =
-                        Math.max(0, Math.min(1, (phase - 94) / 22)) *
-                        Math.max(0, Math.min(1, (166 - phase) / 29));
-                    sender.record(tick + 12, "input", [
-                        0,
-                        tick < 25 ? 1 : 0,
-                        botView.yaw + swing * 2.1,
-                        (tick < 25 ? botView.pitch : -0.5) + lift * 0.95 + swing * 0.38,
-                        0,
-                        0,
-                        grabs,
-                        throws,
-                    ]);
-                },
-            },
-        ],
     });
 }
 export interface Topology {

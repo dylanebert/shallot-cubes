@@ -13,7 +13,6 @@ import {
     ClientPrediction,
     type Connection,
     type Game,
-    type InputRecord,
     type IntentRecord,
     IntentSender,
     MultiplayerPlugin,
@@ -23,8 +22,8 @@ import {
     Replicate,
     Teleported,
 } from "@dylanebert/shallot/multiplayer";
-import { Arena, ArenaPlugin, SLOTS } from "./arena";
-import { dropCube, GrabHand, HeldCube } from "./cubes";
+import { Arena, ArenaPlugin, returnPlayer, SLOTS } from "./arena";
+import { GrabHand, HeldCube } from "./cubes";
 import { PlayerMotion } from "./motion";
 import { LocalPlayer, LocalPlayerInputSystem, Player, PlayerInput } from "./player";
 
@@ -76,10 +75,9 @@ export function validIntent(record: IntentRecord) {
         v[7]! <= 0xffffffff
     );
 }
-function applyInput(world: World, player: number, latest: InputRecord) {
+export function applyInput(world: World, player: number, v: readonly number[]) {
     if (!world.has(player, PlayerInput)) world.add(player, PlayerInput);
-    const input = world.storage(PlayerInput),
-        v = latest.values;
+    const input = world.storage(PlayerInput);
     input.move.set(player, v[0]!, v[1]!);
     input.yaw.set(player, v[2]!);
     input.pitch.set(player, v[3]!);
@@ -87,6 +85,14 @@ function applyInput(world: World, player: number, latest: InputRecord) {
     input.jumpPresses.set(player, v[5]!);
     input.grabPresses.set(player, v[6]!);
     input.throwPresses.set(player, v[7]!);
+}
+/** Empties a seat for its next player: hands free, avatar at its start. */
+export function clearSeat(world: World, slot: number) {
+    const { player } = scene(world).players[slot]!;
+    returnPlayer(world, slot);
+    world.remove(player, PlayerInput);
+    world.storage(GrabHand).consumed.set(player, 0);
+    world.storage(GrabHand).thrown.set(player, 0);
 }
 export const GAME_VERSION = "multiplayer-8";
 export const GAME: Game = {
@@ -121,17 +127,13 @@ export const GAME: Game = {
     onLeave(world, eid) {
         const slot = world.get(eid, ConnectionSlot)?.slot;
         if (slot === undefined) return;
-        const player = scene(world).players[slot]!.player;
-        dropCube(world, slot + 1);
-        world.remove(player, PlayerInput);
-        world.storage(GrabHand).consumed.set(player, 0);
-        world.storage(GrabHand).thrown.set(player, 0);
+        clearSeat(world, slot);
     },
     validateIntent: (_world, _eid, record) => validIntent(record),
     applyIntent(world, eid, _tick, _records, input) {
         if (!input) return;
         const slot = world.get(eid, ConnectionSlot)!.slot;
-        applyInput(world, scene(world).players[slot]!.player, input);
+        applyInput(world, scene(world).players[slot]!.player, input.values);
     },
     onClient(world, connection) {
         const client = new GameClient(world, connection);
@@ -156,7 +158,7 @@ export class GameClient {
             (_world, _tick, _records, input) => {
                 const slot = this.slot;
                 if (slot >= 0 && input && validIntent(input))
-                    applyInput(world, scene(world).players[slot]!.player, input);
+                    applyInput(world, scene(world).players[slot]!.player, input.values);
             },
         );
         this.prediction.sampleInput = (tick) => {

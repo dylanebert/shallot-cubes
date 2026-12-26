@@ -3,10 +3,11 @@ import {
     replaySession,
     type SessionRecording,
 } from "@dylanebert/shallot/multiplayer";
-import { GAME, GAME_VERSION } from "../src/network";
+import { GAME_VERSION } from "../src/network";
+import { SOLO } from "../src/runtime";
 
 const recordings: SessionRecording[] = await Bun.file(process.argv[2]!).json();
-for (const recording of recordings) await replaySession(GAME, GAME_VERSION, recording);
+for (const recording of recordings) await replaySession(SOLO, GAME_VERSION, recording);
 console.log(`${recordings.length} recording(s) replayed through every hash`);
 
 // A replay that passes without its received state would be vacuous: dropping one of the client's
@@ -27,7 +28,7 @@ if (!received) throw new Error("No incoming state recorded");
 received.result = [];
 let failure = "";
 try {
-    await replaySession(GAME, GAME_VERSION, recording);
+    await replaySession(SOLO, GAME_VERSION, recording);
 } catch (error) {
     failure = String(error);
 }
