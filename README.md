@@ -1,17 +1,8 @@
 # shallot-cubes
 
-a shallot game.
+Up to four players share a pile of cubes in each room, on a server that stops when nobody plays. The scene and controls come from Shallot's `multiplayer` example. [RUNNING.md](RUNNING.md) says how to run and host it.
 
 ```bash
-# run the game
 bun install
 bun run dev
-
-# build, then serve the build
-bun run build
-bun run preview
 ```
-
-## hosting
-
-`bun run dev`, `bun run preview` and the native shell serve the page with cross-origin isolation. elsewhere, physics runs single-threaded and logs once naming the missing headers.

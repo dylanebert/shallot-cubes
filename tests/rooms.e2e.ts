@@ -197,6 +197,7 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
         const server = await serve("--budget", "0.00006");
         const [first] = servers;
         const exit = new Promise((resolve) => first!.on("exit", resolve));
+        await page.setViewportSize({ width: 390, height: 844 });
         await visit(page, server);
         await roomOf(page);
         await expect(notice(page)).toContainText("Rooms are closed until next month.", {
@@ -217,6 +218,7 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
 test("with no server the page plays solo until a press finds one", async ({ page }) => {
     const server = await serve();
     crash();
+    await page.setViewportSize({ width: 1280, height: 800 });
     await visit(page, server);
     await expect(notice(page)).toContainText("The server didn't answer.");
     await expect(page.locator(".reticle")).toBeVisible();
