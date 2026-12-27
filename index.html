@@ -24,13 +24,13 @@
                 <summary class="panel-title" tabindex="-1">Room <span class="value" id="seats"></span></summary>
                 <div class="fields">
                     <div class="pair" id="here">
-                        <span><output id="room-code" aria-label="Room code"></output> <span class="muted" id="private">Private</span></span>
+                        <span data-dd-action-name="Room code"><output id="room-code" aria-label="Room code"></output> <span class="muted" id="private">Private</span></span>
                         <button id="copy" tabindex="-1">Copy link</button>
                         <button id="leave" tabindex="-1">Leave</button>
                     </div>
                     <button id="create" tabindex="-1">New private room</button>
                     <form class="pair" id="join">
-                        <input id="code" type="text" tabindex="-1" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+                        <input id="code" data-dd-action-name="Room code" type="text" tabindex="-1" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
                         <button tabindex="-1">Join</button>
                     </form>
                 </div>

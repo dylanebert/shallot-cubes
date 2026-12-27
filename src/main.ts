@@ -1,10 +1,12 @@
-import { type App, type Loading, runApp, shallotDark } from "@dylanebert/shallot";
+import { type App, DiagnosticsStore, type Loading, runApp, shallotDark } from "@dylanebert/shallot";
 import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
+import { GrabHand, HeldCube } from "./cubes";
 import { HOSTED, IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
-import { ClientSession, players } from "./network";
+import { ClientSession, players, scene } from "./network";
 import { mountPanel } from "./panel";
+import { type EndReason, type JoinMethod, type Rum, roomRum } from "./room-rum";
 import {
     endpoint,
     hosted,
@@ -26,6 +28,7 @@ const RETRY_MS = 500;
 /** Why the page plays solo, and the one press it offers. */
 interface Notice {
     text: string;
+    reason?: EndReason;
     retry?: string;
     /** What the press does; a quick join if omitted. */
     then?: () => Promise<void>;
@@ -43,17 +46,30 @@ let notice: Notice = { text: "" };
 /** The panel's value: people of seats, or that there is no room to count. */
 let seats = "";
 let busy = false;
+const sdk = () => (window as Window & { DD_RUM?: Rum }).DD_RUM;
+const rum = roomRum(sdk, HOLD_MS);
+function endRoom(why: EndReason, wentSolo: boolean) {
+    if (!sdk()) return;
+    const history = room && app?.world.resource(DiagnosticsStore).get("network/round_trip");
+    rum.ended(why, wentSolo, history ? Array.from(history.measurements(), ({ value }) => value) : []);
+}
+// The site signals this before the SDK's unload flush. Hiding a tab does not end a room.
+if (sdk())
+    window.addEventListener("shallot:page-ending", () => {
+        rum.failed("page closed", false);
+        if (room) endRoom("page closed", false);
+    });
 
 const panel = server
     ? mountPanel({
-          retry: () => press(notice.then ?? (() => enter({}))),
+          retry: () => press(notice.then ?? (() => join({}))),
           leave: () =>
               press(async () => {
                   panel?.offer(room?.code ?? "");
-                  await playSolo({ text: "You left the room.", retry: "Quick join" });
+                  await playSolo({ text: "You left the room.", reason: "left", retry: "Quick join" });
               }),
           create: () => press(create),
-          join: (code) => press(() => enter({ code })),
+          join: (code) => press(() => join({ code })),
           link: () => roomLink(room?.code).href,
       })
     : undefined;
@@ -130,6 +146,11 @@ async function start(topology: Topology, attempt = false) {
 
 async function playSolo(because: Notice) {
     const alone = app && !room;
+    if (because.reason) {
+        // If a stay also ends, that event accounts for this solo transition.
+        rum.failed(because.reason, !room);
+        if (room) endRoom(because.reason, true);
+    }
     room = undefined;
     seats = "solo";
     notice = because;
@@ -145,22 +166,29 @@ async function playSolo(because: Notice) {
 
 /** The server's close in the visitor's words, or undefined if it gave no reason. */
 function closed({ code, reason }: ServerClose, place: Place): Notice | undefined {
-    const then = () => enter(place);
+    const then = () => join(place);
     if (reason === IDLE)
-        return { text: `No input for ${IDLE_MS / 60_000} minutes.`, retry: "Rejoin", then };
+        return {
+            text: `No input for ${IDLE_MS / 60_000} minutes.`,
+            reason: "idle",
+            retry: "Rejoin",
+            then: () => join(place, "rejoin"),
+        };
     if (reason === OVER_BUDGET)
-        return { text: "Rooms are closed until next month." };
+        return { text: "Rooms are closed until next month.", reason: "over budget" };
     if (code === SERVER_FULL_CLOSE_CODE)
-        return { text: "Every room is full.", retry: "Try again", then };
-    if (code === 1013) return { text: "That room is full.", retry: "Try again", then };
+        return { text: "Every room is full.", reason: "full", retry: "Try again", then };
+    if (code === 1013)
+        return { text: "That room is full.", reason: "room full", retry: "Try again", then };
     if (code === 1008 && place.code)
-        return { text: "That room has closed.", retry: "Quick join" };
+        return { text: "That room has closed.", reason: "room closed", retry: "Quick join" };
 }
 
 const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const silent = (then: () => Promise<void>): Notice => ({
     text: "The server didn't answer.",
+    reason: "no answer",
     retry: "Try again",
     then,
 });
@@ -196,7 +224,7 @@ async function wake(
     if (rooms === "silent") await playSolo(silent(then));
     else if (rooms) return rooms;
     if (rooms) return;
-    const waiting: Notice = { text: "The server is still starting." };
+    const waiting: Notice = { text: "The server is still starting.", reason: "no answer" };
     await playSolo(waiting);
     void answer.then((rooms) => {
         // The visitor may have pressed something else since.
@@ -206,11 +234,22 @@ async function wake(
     });
 }
 
-async function enter(place: Place, deadline = performance.now() + HOLD_MS): Promise<void> {
-    const rooms = await wake(() => enter(place), deadline);
+function join(
+    place: Place,
+    how: JoinMethod = place.code ? "code" : "quick",
+    started = performance.now(),
+) {
+    if (sdk()) rum.start(how, started);
+    return enter(place, how);
+}
+
+async function enter(place: Place, how: JoinMethod, deadline = performance.now() + HOLD_MS): Promise<void> {
+    const retry = () => join(place, how);
+    const rooms = await wake(retry, deadline);
     if (!rooms) return;
     const again = { code: place.code };
     let failure: ServerClose | undefined;
+    let seatedAt: number | undefined;
     let dropped: { at: number; confirmed: number } | undefined;
     const joined = {
         code: "",
@@ -224,7 +263,28 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
     const confirmed = () =>
         app?.world.resource(ClientSession).client?.prediction.receiver.confirmed ?? -1;
     const present = () => {
-        const people = players(app!.world);
+        const world = app!.world;
+        const people = players(world);
+        if (sdk()) {
+            const slot = world.resource(ClientSession).client?.slot ?? -1;
+            const hand = scene(world).players[slot]?.player;
+            let grab: number | undefined;
+            if (hand !== undefined) {
+                const held = world.storage(HeldCube);
+                for (const cube of world.query([HeldCube])) {
+                    if (held.seat.get(cube) !== slot + 1) continue;
+                    // The consumed press identifies a grab across prediction replays.
+                    grab = world.get(hand, GrabHand)?.consumed;
+                    break;
+                }
+            }
+            // Prediction reconciles only the latest confirmation in a frame. The paired
+            // diagnostics report translation and rotation for that same reconciliation.
+            const diagnostics = world.resource(DiagnosticsStore);
+            const corrected = (diagnostics.get("network/correction_translation")?.value() ?? 0) > 0 ||
+                (diagnostics.get("network/correction_rotation")?.value() ?? 0) > 0;
+            rum.observe(people, grab, corrected ? confirmed() : undefined);
+        }
         // Before the first image the room looks empty.
         const now = people ? `${people}/${HOSTED.maxClients}` : seats;
         if (now === seats) return;
@@ -238,13 +298,18 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
             next(async () => {
                 // A press may have changed rooms while this waited.
                 if (room !== joined) return;
-                const lost = { text: "The connection was lost.", retry: "Rejoin" };
-                await playSolo(closed(error, again) ?? { ...lost, then: () => enter(again) });
+                await playSolo(closed(error, again) ?? {
+                    text: "The connection was lost.",
+                    reason: "lost",
+                    retry: "Rejoin",
+                    then: () => join(again, "rejoin"),
+                });
             });
     };
     const patience = Math.max(2000, deadline - performance.now());
     const topology = hosted(server!, place, patience, {
         room: (code) => {
+            seatedAt ??= performance.now();
             joined.code = code;
             settle();
         },
@@ -262,6 +327,7 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
             return () => clearTimeout(timer);
         },
     });
+    if (room) endRoom("left", false);
     room = undefined;
     try {
         await start(topology, true);
@@ -276,9 +342,9 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
         app = undefined;
         const refusal = failure && closed(failure, again);
         if (refusal) return playSolo(refusal);
-        if (performance.now() + RETRY_MS >= deadline) return playSolo(silent(() => enter(place)));
+        if (performance.now() + RETRY_MS >= deadline) return playSolo(silent(retry));
         await after(RETRY_MS);
-        return enter(place, deadline);
+        return enter(place, how, deadline);
     }
     app.world.addSystem({
         name: "show-players",
@@ -290,24 +356,29 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
         },
     });
     room = joined;
+    rum.joined(seatedAt);
     notice = { text: "" };
     present();
     history.replaceState(null, "", roomLink(place.code));
 }
 
 async function create(): Promise<void> {
+    const started = performance.now();
+    if (sdk()) rum.start("private made", started);
     const alone = !room;
-    if (alone && !(await wake(create, performance.now() + HOLD_MS))) return;
+    if (alone && !(await wake(create, started + HOLD_MS))) return;
     const made = await fetch(endpoint(server!, "/rooms"), {
         method: "POST",
         signal: AbortSignal.timeout(ANSWER_MS),
     }).catch(() => undefined);
-    if (made?.ok) return enter(await made.json());
+    if (made?.ok) return enter(await made.json(), "private made");
     // Whatever this page was playing goes on.
     if (alone) seats = "solo";
+    rum.failed(made ? "full" : "no answer", alone);
     notice = { text: made ? "No private room is free." : "The server didn't answer." };
 }
 
 if (server && bootstrap) bootstrap.textContent = "Joining…";
-if (server) next(() => enter({ code: page.searchParams.get("room") ?? undefined }));
+if (server)
+    next(() => join({ code: page.searchParams.get("room") ?? undefined }, undefined, 0));
 else next(async () => playSolo({ text: "" }));
