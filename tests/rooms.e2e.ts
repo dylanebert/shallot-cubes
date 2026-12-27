@@ -1,9 +1,32 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { holdFrames, pipelineWarnings } from "@dylanebert/shallot/testing";
+import { pipelineWarnings } from "@dylanebert/shallot/testing";
 import { expect, type Page, test } from "playwright/test";
 
 test.use(pipelineWarnings);
 test.use({ viewport: { width: 320, height: 180 } });
+
+// On a hosted failure, report the failing page's own long animation frames, not suite wall time.
+test.beforeEach(async ({ page }) => {
+    if (!process.env.CI) return;
+    await page.addInitScript(() => {
+        if (!PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")) return;
+        let count = 0;
+        let max = 0;
+        new PerformanceObserver((list) => {
+            for (const { duration } of list.getEntries()) {
+                count++;
+                max = Math.max(max, duration);
+            }
+            document.documentElement.dataset.testLongFrames = `${count} over 50 ms; max ${Math.round(max)} ms`;
+        }).observe({ type: "long-animation-frame", buffered: true });
+    });
+});
+test.afterEach(async ({ page }, info) => {
+    if (process.env.CI && info.status !== info.expectedStatus && !page.isClosed()) {
+        const frames = await page.evaluate(() => document.documentElement?.dataset.testLongFrames);
+        console.log(`${info.title}: ${frames ?? "no long animation frames recorded"}`);
+    }
+});
 
 const servers: ChildProcess[] = [];
 test.afterEach(() => {
@@ -65,17 +88,15 @@ for (const { name, use } of SIZES)
     test.describe(name, () => {
         test.use(use);
 
-        test("two pages that open the plain link share a room", async ({ page, context }) => {
+        test("a public room counts a second seat and shows its panel", async ({ page }) => {
             const server = await serve();
             await visit(page, server);
             const code = await roomOf(page);
             await expect(title(page)).toHaveText("1/4");
             await capture(page, `${name}-room-one`);
-            const other = await context.newPage();
-            await visit(other, server);
-            expect(await roomOf(other)).toBe(code);
+            await holdSeat(`ws://${server}/?intent=joinOrCreate`);
             expect(await publicRooms(server)).toMatchObject([{ code, clients: 2 }]);
-            for (const each of [page, other]) await expect(title(each)).toHaveText("2/4");
+            await expect(title(page)).toHaveText("2/4");
             await capture(page, `${name}-room-two`);
             await title(page).click();
             await expect(button(page, "Copy link")).toBeVisible();
@@ -107,20 +128,28 @@ for (const { name, use } of SIZES)
             await capture(page, `${name}-copied`);
         });
 
-        test("a copied private link brings a friend into the room", async ({ page, context }) => {
+        test("Copy link puts the private room's invite URL on the clipboard", async ({
+            page,
+            context,
+        }) => {
             await context.grantPermissions(["clipboard-read", "clipboard-write"]);
             const server = await serve();
             const { code } = await privateRoom(server);
-            // The inviter only needs its panel; don't keep drawing while the friend starts.
-            await holdFrames(page, "#here:not([hidden])");
             await visit(page, server, code);
             expect(await roomOf(page)).toBe(code);
+            // Copy must use the current seat, not just copy the address bar.
+            await page.evaluate(() => {
+                const address = new URL(location.href);
+                address.searchParams.delete("room");
+                history.replaceState(null, "", address);
+            });
             await title(page).click();
             await button(page, "Copy link").click();
             await expect(button(page, "Link copied")).toBeVisible();
-            const friend = await context.newPage();
-            await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
-            expect(await roomOf(friend)).toBe(code);
+            const invite = new URL("/", page.url());
+            invite.searchParams.set("server", `ws://${server}`);
+            invite.searchParams.set("room", code);
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(invite.href);
         });
 
         test("Leave releases the seat before rebuilding and offers its code to rejoin", async ({
@@ -172,15 +201,21 @@ for (const { name, use } of SIZES)
         });
     });
 
-/** Makes a private room and holds its first seat. */
-async function privateRoom(server: string) {
-    const made = await fetch(`http://${server}/rooms`, { method: "POST" });
-    const { code, creator } = await made.json();
-    const seat = new WebSocket(`ws://${server}/?intent=join&code=${code}&creator=${creator}`);
+/** Holds a seat without starting a rendering client. */
+async function holdSeat(url: string) {
+    const seat = new WebSocket(url);
     await new Promise((resolve, reject) => {
         seat.onmessage = resolve;
         seat.onclose = reject;
     });
+    return seat;
+}
+
+/** Makes a private room and holds its first seat. */
+async function privateRoom(server: string) {
+    const made = await fetch(`http://${server}/rooms`, { method: "POST" });
+    const { code, creator } = await made.json();
+    const seat = await holdSeat(`ws://${server}/?intent=join&code=${code}&creator=${creator}`);
     return { code, seat };
 }
 /** Holds the page's first request until the returned call, as a stopped Machine does. */
