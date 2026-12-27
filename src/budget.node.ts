@@ -30,20 +30,20 @@ function withDirectory(run: (directory: string) => void) {
 
 test("running time and sent bytes add up at Fly's prices and reach the limit", () => {
     let time = START;
-    const budget = openBudget({ limit: 0.0658, now: () => time });
+    const budget = openBudget({ limit: 0.0858, now: () => time });
     runHour(budget, (ms) => (time += ms));
     expect(budget.dollars).toBeCloseTo(0.0458, 4);
     budget.sent(0.99e9);
     expect(budget.spent).toBe(false);
     budget.sent(0.02e9);
-    expect(budget.dollars).toBeCloseTo(0.066, 3);
+    expect(budget.dollars).toBeCloseTo(0.0862, 3);
     expect(budget.spent).toBe(true);
 });
 
 test("a new month in UTC starts again, and a clock that steps back does not", () => {
     let time = Date.UTC(2026, 11, 31, 22);
     const budget = openBudget({ limit: 0.05, now: () => time });
-    budget.sent(3e9);
+    budget.sent(1.5e9);
     time = Date.UTC(2026, 11, 31, 23, 59, 59);
     budget.tick();
     expect(budget.spent).toBe(true);

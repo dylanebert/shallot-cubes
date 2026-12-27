@@ -7,8 +7,12 @@ import { OVER_BUDGET, SEAT_CLOSED } from "./hosted";
 /** https://fly.io/docs/about/pricing on 2026-12-26: performance-1x with 2 GB in iad is $33.00 for
  * 30 days, billed by the second while started. */
 const MACHINE_USD_PER_HOUR = 33 / 720;
-/** Same page: outbound data in North America and Europe. Elsewhere it is 2 to 6 times this. */
-const DATA_USD_PER_GB = 0.02;
+/** Same page: Fly bills what a visitor is sent at the rate of the edge that serves them, $0.02 in
+ * North America and Europe, $0.04 in Asia Pacific, Oceania and South America and $0.12 in Africa
+ * and India, and the trip between that edge and the Machine at $0.006, $0.015 or $0.05 each way.
+ * The Fly-Region header names the edge, but Shallot shows a game no request headers, so every
+ * byte is priced at the middle rate. */
+const DATA_USD_PER_GB = 0.04;
 const SAVE_MS = 30_000;
 
 interface Spend {

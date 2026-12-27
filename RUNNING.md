@@ -22,7 +22,7 @@ bun server.ts --host 127.0.0.1
 | `--idle-seconds` | 180 | Time without a changed input before a seat closes |
 | `--budget`, or `BUDGET_USD` | 5 | Dollars a calendar month, UTC. Once spent, the server closes every seat, admits no one and exits |
 
-The budget is the server's own sum of running time and bytes sent, at the prices in `src/budget.ts`, kept in `$SHALLOT_DATA_DIR/spend.json`. Without that variable it lasts only as long as the process. It leaves out storage, about $0.15 a month for the volume, and prices data as sent to North America or Europe; Fly charges more elsewhere. Fly itself stops nothing at an amount: its spend alerts only send mail.
+The budget is the server's own sum of running time and bytes sent, at the prices in `src/budget.ts`, kept in `$SHALLOT_DATA_DIR/spend.json`. Without that variable it lasts only as long as the process. It leaves out storage, about $0.15 a month for the volume, and prices all data at $0.04/GB, which is more than Fly charges for visitors in North America and Europe and less than for those in Africa and India. Fly itself stops nothing at an amount: its spend alerts only send mail.
 
 On Fly, five rooms are budgeted for one `performance-1x` Machine. Publish creates a `shared-cpu-4x`, which holds one, and keeps whatever size it is changed to.
 
