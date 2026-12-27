@@ -10,10 +10,13 @@ test.afterEach(() => {
     for (const server of servers.splice(0)) server.kill();
 });
 /** Starts the hosted server on a free port and returns its address. */
-async function serve(...args: string[]) {
-    const server = spawn("bun", ["server.ts", "--host", "127.0.0.1", "--port", "0", ...args], {
+function serve(...args: string[]) {
+    return startServer([], args);
+}
+async function startServer(bunArgs: string[], args: string[]) {
+    const server = spawn("bun", [...bunArgs, "server.ts", "--host", "127.0.0.1", "--port", "0", ...args], {
         cwd: `${import.meta.dirname}/..`,
-        stdio: ["ignore", "pipe", "inherit"],
+        stdio: ["pipe", "pipe", "inherit"],
     });
     servers.push(server);
     const port = await new Promise<string>((resolve, reject) => {
@@ -114,9 +117,27 @@ for (const { name, use } of SIZES)
 
             await title(friend).click();
             await expect(friend.locator("#private")).toBeVisible();
+            await expect(title(page)).toHaveText("2/4");
+            // Hold graphics startup so a fast adapter cannot hide a late panel update or seat release.
+            await friend.evaluate(() => {
+                const gpu = navigator.gpu;
+                const request = gpu.requestAdapter.bind(gpu);
+                gpu.requestAdapter = async (options) => {
+                    document.documentElement.dataset.soloBuild = "held";
+                    await new Promise<void>((resolve) => {
+                        document.addEventListener("resume-solo-build", () => resolve(), { once: true });
+                    });
+                    gpu.requestAdapter = request;
+                    return request(options);
+                };
+            });
             await button(friend, "Leave").click();
+            await expect(friend.locator("html")).toHaveAttribute("data-solo-build", "held");
             await expect(title(friend)).toHaveText("solo");
             await expect(notice(friend)).toContainText("You left the room.");
+            await expect(title(page)).toHaveText("1/4");
+            await friend.evaluate(() => document.dispatchEvent(new Event("resume-solo-build")));
+            await expect(button(friend, "Join")).toBeEnabled();
             await expectClear(friend);
             await capture(friend, `${name}-left`);
             // The code just left waits in the field.
@@ -234,20 +255,20 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
 }, info) => {
     process.env.SHALLOT_DATA_DIR = info.outputPath("data");
     try {
-        // About 5 seconds of running.
-        const server = await serve("--budget", "0.00006");
+        const limit = "0.0005";
+        const server = await startServer(["--preload", "./tests/budget-clock.ts"], ["--budget", limit]);
         const [first] = servers;
         const exit = new Promise((resolve) => first!.on("exit", resolve));
         await page.setViewportSize({ width: 390, height: 844 });
         await visit(page, server);
         await roomOf(page);
-        await expect(notice(page)).toContainText("Rooms are closed until next month.", {
-            timeout: 10_000,
-        });
+        first!.stdin!.end("spend\n");
+        await expect(notice(page)).toContainText("Rooms are closed until next month.");
         await expect(title(page)).toHaveText("solo");
+        await expect(page.locator("#create")).toBeEnabled();
         await capture(page, "over-budget");
         expect(await exit).toBe(0);
-        await serve("--budget", "0.00006", "--port", server.split(":")[1]!);
+        await serve("--budget", limit, "--port", server.split(":")[1]!);
         await expect(page.locator("#retry")).toBeHidden();
         await page.reload();
         await expect(notice(page)).toContainText("Rooms are closed until next month.");

@@ -131,10 +131,16 @@ async function start(topology: Topology, attempt = false) {
 async function playSolo(because: Notice) {
     const alone = app && !room;
     room = undefined;
-    if (!alone) await start(await solo());
     seats = "solo";
     notice = because;
     history.replaceState(null, "", roomLink());
+    show();
+    if (!alone) {
+        // Disposal tells the server we left. Do not hold the seat during the solo build.
+        app?.dispose();
+        app = undefined;
+        await start(await solo());
+    }
 }
 
 /** The server's close in the visitor's words, or undefined if it gave no reason. */
