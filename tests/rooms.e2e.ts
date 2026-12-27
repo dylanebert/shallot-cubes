@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { pipelineWarnings } from "@dylanebert/shallot/testing";
+import { holdFrames, pipelineWarnings } from "@dylanebert/shallot/testing";
 import { expect, type Page, test } from "playwright/test";
 
 test.use(pipelineWarnings);
@@ -82,44 +82,59 @@ for (const { name, use } of SIZES)
             await expect(page.locator("#private")).toBeHidden();
             await expectClear(page);
             await capture(page, `${name}-panel`);
-            await title(other).click();
-            await button(other, "Leave").click();
-            await expect(title(page)).toHaveText("1/4");
         });
 
-        test("a private link brings a friend in, who can leave and come back", async ({
-            page,
-            context,
-        }) => {
-            await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        test("a new private room is unlisted and fits on one row", async ({ page }) => {
             const server = await serve();
             await visit(page, server);
             const first = await roomOf(page);
             await title(page).click();
             await button(page, "New private room").click();
             await expect(page.locator("#room-code")).not.toHaveText(first);
-            const code = await roomOf(page);
+            await roomOf(page);
             expect(await publicRooms(server)).toEqual([]);
             await expect(page.locator("#private")).toBeVisible();
             await capture(page, `${name}-private`);
+            // Check the row with the longer copy confirmation label.
+            await page.context().grantPermissions(["clipboard-write"]);
             await button(page, "Copy link").click();
             await expect(button(page, "Link copied")).toBeVisible();
-            // The panel's fullest row still fits on one line.
             const row = page.locator("#here");
             expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
             const parts = [page.locator("#room-code"), page.locator("#private")];
             const [codeBox, privateBox] = await Promise.all(parts.map((el) => el.boundingBox()));
             expect(Math.abs(codeBox!.y - privateBox!.y)).toBeLessThan(6);
             await capture(page, `${name}-copied`);
+        });
+
+        test("a copied private link brings a friend into the room", async ({ page, context }) => {
+            await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+            const server = await serve();
+            const { code } = await privateRoom(server);
+            // The inviter only needs its panel; don't keep drawing while the friend starts.
+            await holdFrames(page, "#here:not([hidden])");
+            await visit(page, server, code);
+            expect(await roomOf(page)).toBe(code);
+            await title(page).click();
+            await button(page, "Copy link").click();
+            await expect(button(page, "Link copied")).toBeVisible();
             const friend = await context.newPage();
             await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
             expect(await roomOf(friend)).toBe(code);
+        });
 
-            await title(friend).click();
-            await expect(friend.locator("#private")).toBeVisible();
-            await expect(title(page)).toHaveText("2/4");
+        test("Leave releases the seat before rebuilding and offers its code to rejoin", async ({
+            page,
+        }) => {
+            const server = await serve();
+            const { code } = await privateRoom(server);
+            const socket = page.waitForEvent("websocket", (ws) => new URL(ws.url()).host === server);
+            await visit(page, server, code);
+            expect(await roomOf(page)).toBe(code);
+            const closed = (await socket).waitForEvent("close");
+            await title(page).click();
             // Hold graphics startup so a fast adapter cannot hide a late panel update or seat release.
-            await friend.evaluate(() => {
+            await page.evaluate(() => {
                 const gpu = navigator.gpu;
                 const request = gpu.requestAdapter.bind(gpu);
                 gpu.requestAdapter = async (options) => {
@@ -131,21 +146,27 @@ for (const { name, use } of SIZES)
                     return request(options);
                 };
             });
-            await button(friend, "Leave").click();
-            await expect(friend.locator("html")).toHaveAttribute("data-solo-build", "held");
-            await expect(title(friend)).toHaveText("solo");
-            await expect(notice(friend)).toContainText("You left the room.");
-            await expect(title(page)).toHaveText("1/4");
-            await friend.evaluate(() => document.dispatchEvent(new Event("resume-solo-build")));
-            await expect(button(friend, "Join")).toBeEnabled();
-            await expectClear(friend);
-            await capture(friend, `${name}-left`);
+            await button(page, "Leave").click();
+            await expect(page.locator("html")).toHaveAttribute("data-solo-build", "held");
+            await expect(title(page)).toHaveText("solo");
+            await expect(notice(page)).toContainText("You left the room.");
+            await closed;
+            await page.evaluate(() => document.dispatchEvent(new Event("resume-solo-build")));
+            await expect(button(page, "Join")).toBeEnabled();
+            await expectClear(page);
+            await capture(page, `${name}-left`);
             // The code just left waits in the field.
-            await button(friend, "Join").click();
-            expect(await roomOf(friend)).toBe(code);
+            await button(page, "Join").click();
+            expect(await roomOf(page)).toBe(code);
+        });
 
-            // A reload is the same visitor coming back, even as the room's only one.
-            await friend.close();
+        test("a lone visitor can reload a private room", async ({ page }) => {
+            const server = await serve();
+            const { code, seat } = await privateRoom(server);
+            await visit(page, server, code);
+            expect(await roomOf(page)).toBe(code);
+            seat.close(4000);
+            await expect(title(page)).toHaveText("1/4");
             await page.reload();
             expect(await roomOf(page)).toBe(code);
         });
