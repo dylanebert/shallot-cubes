@@ -18,7 +18,7 @@ bun server.ts --host 127.0.0.1
 
 | Flag | Default | |
 | --- | --- | --- |
-| `--rooms` | 5 | Rooms at once. A visitor who needs another plays solo |
+| `--rooms` | 5 | Rooms at once, 3 of them private at most. A visitor who needs another plays solo |
 | `--idle-seconds` | 180 | Time without a changed input before a seat closes |
 | `--budget`, or `BUDGET_USD` | 5 | Dollars a calendar month, UTC. Once spent, the server closes every seat, admits no one and exits |
 

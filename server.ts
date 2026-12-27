@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { serveRooms } from "@dylanebert/shallot/multiplayer/bun";
 import { withBot } from "./src/bot";
 import { openBudget, withBudget } from "./src/budget";
-import { HOSTED, IDLE_MS, MAX_ROOMS } from "./src/hosted";
+import { HOSTED, IDLE_MS, MAX_PRIVATE_ROOMS, MAX_ROOMS } from "./src/hosted";
 import { withIdleLimit } from "./src/idle";
 
 const { values } = parseArgs({
@@ -20,6 +20,7 @@ const port = Number(values.port);
 // Port 0 takes a free port; the printed address names it.
 if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("--port must be an integer in [0, 65535]");
+const rooms = Number(values.rooms);
 const idleMs = Number(values["idle-seconds"]) * 1000;
 if (!(idleMs > 0)) throw new Error("--idle-seconds must be positive");
 
@@ -34,7 +35,8 @@ const game = withBudget(withIdleLimit(withBot(HOSTED), idleMs), budget, () => {
 const server = serveRooms(game, {
     hostname: values.host,
     port,
-    maxRooms: Number(values.rooms),
+    maxRooms: rooms,
+    maxPrivateRooms: Math.min(MAX_PRIVATE_ROOMS, rooms),
     // The page is served from another origin.
     roomsOrigin: "*",
 });

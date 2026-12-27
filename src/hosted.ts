@@ -6,6 +6,8 @@ export const RECONNECT_MS = 10_000;
 export const HOSTED: Game = { ...GAME, reconnectMs: RECONNECT_MS };
 /** Rooms one performance-1x core is budgeted for. */
 export const MAX_ROOMS = 5;
+/** The rest stay for quick join, since anyone can hold a private room by asking for one. */
+export const MAX_PRIVATE_ROOMS = 3;
 
 /** The server's final close of a seat; its reason is one of the two below. Shallot never retries one. */
 export const SEAT_CLOSED = 4010;
