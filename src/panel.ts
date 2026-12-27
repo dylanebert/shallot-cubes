@@ -1,6 +1,7 @@
 /** What the room panel shows. */
 export interface View {
-    title: string;
+    /** Beside the panel's label: the people in the seats, or that there are none to count. */
+    seats: string;
     /** The hosted room's code. Without one there is no link to copy and nothing to leave. */
     code?: string;
     /** The room is private. */
@@ -76,7 +77,7 @@ export function mountPanel(press: {
     return {
         show(view: View) {
             chrome.hidden = false;
-            element("place").textContent = view.title;
+            element("seats").textContent = view.seats;
             element("here").hidden = !view.code;
             element("room-code").textContent = view.code ?? "";
             element("private").hidden = !view.hidden;

@@ -32,7 +32,7 @@ const visit = (page: Page, server: string, room = "") =>
 const publicRooms = async (server: string): Promise<{ code: string; clients: number }[]> =>
     (await fetch(`http://${server}/rooms`)).json();
 
-const title = (page: Page) => page.locator("#place");
+const title = (page: Page) => page.locator("#seats");
 const notice = (page: Page) => page.locator("#notice");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 /** The code of the room the page is in, which its panel holds. */
@@ -66,13 +66,13 @@ for (const { name, use } of SIZES)
             const server = await serve();
             await visit(page, server);
             const code = await roomOf(page);
-            await expect(title(page)).toHaveText("1 playing");
+            await expect(title(page)).toHaveText("1/4");
             await capture(page, `${name}-room-one`);
             const other = await context.newPage();
             await visit(other, server);
             expect(await roomOf(other)).toBe(code);
             expect(await publicRooms(server)).toMatchObject([{ code, clients: 2 }]);
-            for (const each of [page, other]) await expect(title(each)).toHaveText("2 playing");
+            for (const each of [page, other]) await expect(title(each)).toHaveText("2/4");
             await capture(page, `${name}-room-two`);
             await title(page).click();
             await expect(button(page, "Copy link")).toBeVisible();
@@ -81,7 +81,7 @@ for (const { name, use } of SIZES)
             await capture(page, `${name}-panel`);
             await title(other).click();
             await button(other, "Leave").click();
-            await expect(title(page)).toHaveText("1 playing");
+            await expect(title(page)).toHaveText("1/4");
         });
 
         test("a private link brings a friend in, who can leave and come back", async ({
@@ -101,6 +101,13 @@ for (const { name, use } of SIZES)
             await capture(page, `${name}-private`);
             await button(page, "Copy link").click();
             await expect(button(page, "Link copied")).toBeVisible();
+            // The panel's fullest row still fits on one line.
+            const row = page.locator("#here");
+            expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+            const parts = [page.locator("#room-code"), page.locator("#private")];
+            const [codeBox, privateBox] = await Promise.all(parts.map((el) => el.boundingBox()));
+            expect(Math.abs(codeBox!.y - privateBox!.y)).toBeLessThan(6);
+            await capture(page, `${name}-copied`);
             const friend = await context.newPage();
             await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
             expect(await roomOf(friend)).toBe(code);
@@ -108,7 +115,7 @@ for (const { name, use } of SIZES)
             await title(friend).click();
             await expect(friend.locator("#private")).toBeVisible();
             await button(friend, "Leave").click();
-            await expect(title(friend)).toHaveText("Playing solo");
+            await expect(title(friend)).toHaveText("solo");
             await expect(notice(friend)).toContainText("You left the room.");
             await expectClear(friend);
             await capture(friend, `${name}-left`);
@@ -161,7 +168,7 @@ for (const { name, use } of SIZES)
             const { seat } = await privateRoom(server);
             await visit(page, server);
             await expect(notice(page)).toContainText("Every room is full.");
-            await expect(title(page)).toHaveText("Playing solo");
+            await expect(title(page)).toHaveText("solo");
             await expect(page.locator(".reticle")).toBeVisible();
             await expectClear(page);
             await capture(page, `${name}-full`);
@@ -178,7 +185,7 @@ for (const { name, use } of SIZES)
             await visit(page, server);
             await roomOf(page);
             await expect(notice(page)).toContainText("No input for 3 minutes.");
-            await expect(title(page)).toHaveText("Playing solo");
+            await expect(title(page)).toHaveText("solo");
             await expect(page.locator(".reticle")).toBeVisible();
             await capture(page, `${name}-idle`);
             // Longer than the client extra's slowest retry.
@@ -198,27 +205,27 @@ for (const { name, use } of SIZES)
             await expect(page.locator(".ec.controls")).toBeHidden();
             await capture(page, `${name}-joining`);
             start();
-            await expect(title(page)).toHaveText("1 playing");
+            await expect(title(page)).toHaveText("1/4");
             await expect(notice(page)).toBeHidden();
         });
         test("a slower start leaves the page solo and never interrupts it", async ({ page }) => {
             const server = await serve();
             const start = await sleeping(page);
             await visit(page, server);
-            await expect(title(page)).toHaveText("Playing solo", { timeout: 9000 });
+            await expect(title(page)).toHaveText("solo", { timeout: 9000 });
             await expect(notice(page)).toContainText("The server is still starting.");
             await capture(page, `${name}-still-starting`);
             const game = await page.locator(".reticle").elementHandle();
             start();
             await expect(notice(page)).toContainText("A room is ready.");
-            await expect(title(page)).toHaveText("Playing solo");
+            await expect(title(page)).toHaveText("solo");
             // The overlay belongs to the World, so the same one means the same game.
             expect(await game!.evaluate((reticle) => reticle.isConnected)).toBe(true);
             expect(await publicRooms(server)).toEqual([]);
             await expectClear(page);
             await capture(page, `${name}-ready`);
             await button(page, "Join").and(page.locator("#retry")).click();
-            await expect(title(page)).toHaveText("1 playing");
+            await expect(title(page)).toHaveText("1/4");
         });
     });
 
@@ -237,7 +244,7 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
         await expect(notice(page)).toContainText("Rooms are closed until next month.", {
             timeout: 10_000,
         });
-        await expect(title(page)).toHaveText("Playing solo");
+        await expect(title(page)).toHaveText("solo");
         await capture(page, "over-budget");
         expect(await exit).toBe(0);
         await serve("--budget", "0.00006", "--port", server.split(":")[1]!);
@@ -291,7 +298,7 @@ test("a server that first refuses and then drops the page is tried again", async
     await page.waitForTimeout(1500);
     await expect(page.getByText("Joining…").first()).toBeVisible();
     await serve("--port", server.split(":")[1]!);
-    await expect(title(page)).toHaveText("1 playing");
+    await expect(title(page)).toHaveText("1/4");
     expect(sockets).toBe(2);
     expect(said).toEqual([]);
 });
@@ -304,7 +311,7 @@ test("a captured mouse closes the panel, and a new notice says how to free it", 
     const start = await sleeping(page);
     const locked = () => page.evaluate(() => document.pointerLockElement !== null);
     await visit(page, server);
-    await expect(title(page)).toHaveText("Playing solo", { timeout: 9000 });
+    await expect(title(page)).toHaveText("solo", { timeout: 9000 });
     await title(page).click();
     await expect(button(page, "New private room")).toBeVisible();
     await page.mouse.click(640, 600);
@@ -319,7 +326,7 @@ test("a captured mouse closes the panel, and a new notice says how to free it", 
     await page.evaluate(() => document.exitPointerLock());
     await expect(page.locator("#escape")).toBeHidden();
     await page.locator("#retry").click();
-    await expect(title(page)).toHaveText("1 playing");
+    await expect(title(page)).toHaveText("1/4");
 });
 
 test("a server that stays away for 10 seconds leaves the page solo", async ({ page }) => {
@@ -327,16 +334,16 @@ test("a server that stays away for 10 seconds leaves the page solo", async ({ pa
     await visit(page, server);
     await roomOf(page);
     crash();
-    await expect(title(page)).toHaveText("Reconnecting…");
+    await expect(title(page)).toHaveText("joining");
     await expect(notice(page)).toContainText("The connection was lost.", { timeout: 15_000 });
-    await expect(title(page)).toHaveText("Playing solo");
+    await expect(title(page)).toHaveText("solo");
     await expect(button(page, "Rejoin")).toBeEnabled();
 });
 
 test("a link to a closed room says so and offers another", async ({ page }) => {
     const server = await serve();
     await visit(page, server, "ABCDEFGHJK");
-    await expect(title(page)).toHaveText("Playing solo");
+    await expect(title(page)).toHaveText("solo");
     await expect(notice(page)).toContainText("That room has closed.");
     await button(page, "Quick join").click();
     await roomOf(page);

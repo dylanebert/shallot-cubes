@@ -1,7 +1,7 @@
 import { type App, type Loading, runApp, shallotDark } from "@dylanebert/shallot";
 import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
-import { IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
+import { HOSTED, IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
 import { ClientSession, players } from "./network";
 import { mountPanel } from "./panel";
@@ -40,7 +40,8 @@ let app: App | undefined;
 /** The hosted room this page is in. */
 let room: { code: string; hidden: boolean } | undefined;
 let notice: Notice = { text: "" };
-let title = "";
+/** The panel's value: people of seats, or that there is no room to count. */
+let seats = "";
 let busy = false;
 
 const panel = server
@@ -61,7 +62,7 @@ function show() {
     // Until there is a game, the loading screen speaks.
     if (!app) return;
     panel?.show({
-        title,
+        seats,
         code: room?.code,
         hidden: room?.hidden,
         busy,
@@ -131,7 +132,7 @@ async function playSolo(because: Notice) {
     const alone = app && !room;
     room = undefined;
     if (!alone) await start(await solo());
-    title = "Playing solo";
+    seats = "solo";
     notice = because;
     history.replaceState(null, "", roomLink());
 }
@@ -166,7 +167,7 @@ async function wake(
     then: () => Promise<void>,
     deadline: number,
 ): Promise<{ code: string }[] | undefined> {
-    title = "Joining…";
+    seats = "joining";
     notice = { text: "" };
     show();
     // Any request starts a stopped Machine, and its answer says the socket will open at once.
@@ -219,9 +220,9 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
     const present = () => {
         const people = players(app!.world);
         // Before the first image the room looks empty.
-        const now = people ? `${people} playing` : title;
-        if (now === title) return;
-        title = now;
+        const now = people ? `${people}/${HOSTED.maxClients}` : seats;
+        if (now === seats) return;
+        seats = now;
         show();
     };
     const ended = (error: ServerClose) => {
@@ -249,7 +250,7 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
                 ended(new Error("The server stayed unreachable"));
                 return () => {};
             }
-            title = "Reconnecting…";
+            seats = "joining";
             show();
             const timer = setTimeout(retry, delay);
             return () => clearTimeout(timer);
@@ -297,7 +298,7 @@ async function create(): Promise<void> {
     }).catch(() => undefined);
     if (made?.ok) return enter(await made.json());
     // Whatever this page was playing goes on.
-    if (alone) title = "Playing solo";
+    if (alone) seats = "solo";
     notice = { text: made ? "No private room is free." : "The server didn't answer." };
 }
 
