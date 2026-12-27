@@ -20,6 +20,8 @@ import {
 const HOLD_MS = 6000;
 /** How long the server has to answer at all. */
 const ANSWER_MS = 20_000;
+/** Between tries while a visitor is held. */
+const RETRY_MS = 500;
 
 /** Why the page plays solo, and the one press it offers. */
 interface Notice {
@@ -35,8 +37,8 @@ const server = typeof address === "string" && address ? new URL(address, page) :
 const bootstrap = document.querySelector<HTMLElement>("[data-shallot-bootstrap]") ?? undefined;
 
 let app: App | undefined;
-/** The hosted room this page is in, by what it asked for and the code it got. */
-let room: { place: Place; code: string } | undefined;
+/** The hosted room this page is in. */
+let room: { code: string; hidden: boolean } | undefined;
 let notice: Notice = { text: "" };
 let title = "";
 let busy = false;
@@ -61,6 +63,7 @@ function show() {
     panel?.show({
         title,
         code: room?.code,
+        hidden: room?.hidden,
         busy,
         notice: notice.text,
         retry: notice.retry,
@@ -107,8 +110,11 @@ async function start(topology: Topology, attempt = false) {
             return hide;
         },
         error(error) {
-            if (attempt && !app) hide?.();
-            else screen.error?.(error);
+            if (attempt && !app) {
+                // The wait goes on, for another try or a solo game.
+                if (bootstrap) document.body.append(bootstrap);
+                hide?.();
+            } else screen.error?.(error);
         },
     };
     app = await runApp({
@@ -130,61 +136,84 @@ async function playSolo(because: Notice) {
     history.replaceState(null, "", roomLink());
 }
 
-/** The server's close in the visitor's words. */
-function closed({ code, reason }: ServerClose, place: Place, admitted: boolean): Notice {
+/** The server's close in the visitor's words, or undefined if it gave no reason. */
+function closed({ code, reason }: ServerClose, place: Place): Notice | undefined {
     const then = () => enter(place);
     if (reason === IDLE)
         return { text: `No input for ${IDLE_MS / 60_000} minutes.`, retry: "Rejoin", then };
     if (reason === OVER_BUDGET)
-        return { text: "Rooms are closed until next month.", retry: "Try again", then };
-    if (admitted) return { text: "The connection was lost.", retry: "Rejoin", then };
+        return { text: "Rooms are closed until next month." };
     if (code === SERVER_FULL_CLOSE_CODE)
         return { text: "Every room is full.", retry: "Try again", then };
     if (code === 1013) return { text: "That room is full.", retry: "Try again", then };
     if (code === 1008 && place.code)
         return { text: "That room has closed.", retry: "Quick join" };
-    return { text: "The server didn't answer.", retry: "Try again", then };
 }
 
 const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Starts the server if it is stopped and resolves true once it answers. Past the hold it resolves
- * false with a solo game running, which nothing interrupts: a late answer only offers `then`. */
-async function wake(then: () => Promise<void>): Promise<boolean> {
+const silent = (then: () => Promise<void>): Notice => ({
+    text: "The server didn't answer.",
+    retry: "Try again",
+    then,
+});
+
+/** Starts the server if it is stopped and resolves to its public rooms once it answers. At
+ * `deadline` it resolves undefined with a solo game running, which nothing interrupts: an answer
+ * still on its way only offers `then`. Nothing asks again unpressed, since Fly starts a stopped
+ * Machine for any request. */
+async function wake(
+    then: () => Promise<void>,
+    deadline: number,
+): Promise<{ code: string }[] | undefined> {
     title = "Joining…";
     notice = { text: "" };
     show();
     // Any request starts a stopped Machine, and its answer says the socket will open at once.
-    const answer = fetch(endpoint(server!, "/rooms"), {
-        signal: AbortSignal.timeout(ANSWER_MS),
-    }).then(
-        ({ ok }) => ok,
-        () => false,
-    );
-    const silent = { text: "The server didn't answer.", retry: "Try again", then };
-    const awake = await Promise.race([answer, after(HOLD_MS)]);
-    if (awake) return true;
-    if (awake === false) {
-        await playSolo(silent);
-        return false;
-    }
+    const ask = async (): Promise<{ code: string }[] | undefined> => {
+        const rooms = await fetch(endpoint(server!, "/rooms"), {
+            signal: AbortSignal.timeout(ANSWER_MS),
+        }).then(
+            (answer) => (answer.ok ? answer.json() : undefined),
+            () => undefined,
+        );
+        if (rooms || performance.now() + RETRY_MS >= deadline) return rooms;
+        await after(RETRY_MS);
+        return ask();
+    };
+    const answer = ask();
+    const rooms = await Promise.race([
+        answer.then((rooms) => rooms ?? "silent"),
+        after(deadline - performance.now()),
+    ]);
+    if (rooms === "silent") await playSolo(silent(then));
+    else if (rooms) return rooms;
+    if (rooms) return;
     const waiting: Notice = { text: "The server is still starting." };
     await playSolo(waiting);
-    void answer.then((ok) => {
+    void answer.then((rooms) => {
         // The visitor may have pressed something else since.
         if (notice !== waiting) return;
-        notice = ok ? { text: "A room is ready.", retry: "Join", then } : silent;
+        notice = rooms ? { text: "A room is ready.", retry: "Join", then } : silent(then);
         show();
     });
-    return false;
 }
 
-async function enter(place: Place): Promise<void> {
-    if (!(await wake(() => enter(place)))) return;
+async function enter(place: Place, deadline = performance.now() + HOLD_MS): Promise<void> {
+    const rooms = await wake(() => enter(place), deadline);
+    if (!rooms) return;
     const again = { code: place.code };
     let failure: ServerClose | undefined;
     let dropped: { at: number; confirmed: number } | undefined;
-    const joined = { place: again, code: "" };
+    const joined = {
+        code: "",
+        // The server lists every public room, so a code it does not list is private.
+        hidden: !!place.code && !rooms.some(({ code }) => code === place.code),
+    };
+    let settle = () => {};
+    const settled = new Promise<void>((resolve) => {
+        settle = resolve;
+    });
     const confirmed = () =>
         app?.world.resource(ClientSession).client?.prediction.receiver.confirmed ?? -1;
     const present = () => {
@@ -198,16 +227,20 @@ async function enter(place: Place): Promise<void> {
     };
     const ended = (error: ServerClose) => {
         failure ??= error;
+        settle();
         if (room === joined)
             next(async () => {
                 // A press may have changed rooms while this waited.
-                if (room === joined) await playSolo(closed(error, again, true));
+                if (room !== joined) return;
+                const lost = { text: "The connection was lost.", retry: "Rejoin" };
+                await playSolo(closed(error, again) ?? { ...lost, then: () => enter(again) });
             });
     };
-    const topology = hosted(server!, place, {
+    const patience = Math.max(2000, deadline - performance.now());
+    const topology = hosted(server!, place, patience, {
         room: (code) => {
             joined.code = code;
-            if (room === joined) show();
+            settle();
         },
         close: ended,
         retry(delay, retry) {
@@ -226,13 +259,20 @@ async function enter(place: Place): Promise<void> {
     room = undefined;
     try {
         await start(topology, true);
+        // An open socket is not yet a seat.
+        await Promise.race([settled, after(Math.max(1000, deadline - performance.now()))]);
     } catch (error) {
         failure ??= error as Error;
     }
-    if (failure || !app) {
-        app?.dispose();
+    if (failure || !joined.code || !app) {
+        if (app && bootstrap) document.body.append(bootstrap);
+        (app as App | undefined)?.dispose();
         app = undefined;
-        return playSolo(closed(failure ?? new Error(), again, false));
+        const refusal = failure && closed(failure, again);
+        if (refusal) return playSolo(refusal);
+        if (performance.now() + RETRY_MS >= deadline) return playSolo(silent(() => enter(place)));
+        await after(RETRY_MS);
+        return enter(place, deadline);
     }
     app.world.addSystem({
         name: "show-company",
@@ -251,7 +291,7 @@ async function enter(place: Place): Promise<void> {
 
 async function create(): Promise<void> {
     const alone = !room;
-    if (alone && !(await wake(create))) return;
+    if (alone && !(await wake(create, performance.now() + HOLD_MS))) return;
     const made = await fetch(endpoint(server!, "/rooms"), {
         method: "POST",
         signal: AbortSignal.timeout(ANSWER_MS),

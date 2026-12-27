@@ -76,6 +76,7 @@ for (const { name, use } of SIZES)
             await capture(page, `${name}-room-two`);
             await title(page).click();
             await expect(button(page, "Copy link")).toBeVisible();
+            await expect(page.locator("#private")).toBeHidden();
             await expectClear(page);
             await capture(page, `${name}-panel`);
             await title(other).click();
@@ -96,6 +97,8 @@ for (const { name, use } of SIZES)
             await expect(page.locator("#room-code")).not.toHaveText(first);
             const code = await roomOf(page);
             expect(await publicRooms(server)).toEqual([]);
+            await expect(page.locator("#private")).toBeVisible();
+            await capture(page, `${name}-private`);
             await button(page, "Copy link").click();
             await expect(button(page, "Link copied")).toBeVisible();
             const friend = await context.newPage();
@@ -103,6 +106,7 @@ for (const { name, use } of SIZES)
             expect(await roomOf(friend)).toBe(code);
 
             await title(friend).click();
+            await expect(friend.locator("#private")).toBeVisible();
             await button(friend, "Leave").click();
             await expect(title(friend)).toHaveText("Playing solo");
             await expect(notice(friend)).toContainText("You left the room.");
@@ -237,8 +241,8 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
         await capture(page, "over-budget");
         expect(await exit).toBe(0);
         await serve("--budget", "0.00006", "--port", server.split(":")[1]!);
-        await button(page, "Try again").click();
-        await expect(notice(page)).toBeHidden();
+        await expect(page.locator("#retry")).toBeHidden();
+        await page.reload();
         await expect(notice(page)).toContainText("Rooms are closed until next month.");
     } finally {
         delete process.env.SHALLOT_DATA_DIR;
@@ -249,13 +253,73 @@ test("with no server the page plays solo until a press finds one", async ({ page
     const server = await serve();
     crash();
     await page.setViewportSize({ width: 1280, height: 800 });
+    let asked = 0;
+    page.on("request", (request) => {
+        if (request.url().endsWith("/rooms")) asked++;
+    });
     await visit(page, server);
-    await expect(notice(page)).toContainText("The server didn't answer.");
+    await expect(notice(page)).toContainText("The server didn't answer.", { timeout: 9000 });
+    const before = asked;
+    expect(before).toBeGreaterThan(5);
     await expect(page.locator(".reticle")).toBeVisible();
     await capture(page, "unreachable");
+    // On Fly any request would start the Machine.
+    await page.waitForTimeout(2000);
+    expect(asked).toBe(before);
     await serve("--port", server.split(":")[1]!);
     await button(page, "Try again").click();
     await roomOf(page);
+});
+
+test("a server that first refuses and then drops the page is tried again", async ({ page }) => {
+    const server = await serve();
+    crash();
+    let sockets = 0;
+    await page.routeWebSocket(`ws://${server}/**`, (socket) => {
+        if (sockets++ < 1) void socket.close();
+        else socket.connectToServer();
+    });
+    const said: string[] = [];
+    await page.exposeFunction("said", (text: string) => said.push(text));
+    await page.addInitScript(() => {
+        new MutationObserver(() => {
+            const text = document.querySelector("#reason")?.textContent;
+            if (text) (window as unknown as { said(text: string): void }).said(text);
+        }).observe(document, { childList: true, subtree: true });
+    });
+    await visit(page, server);
+    await page.waitForTimeout(1500);
+    await expect(page.getByText("Joining…").first()).toBeVisible();
+    await serve("--port", server.split(":")[1]!);
+    await expect(title(page)).toHaveText("Playing with a bot");
+    expect(sockets).toBe(2);
+    expect(said).toEqual([]);
+});
+
+test("a captured mouse closes the panel, and a new notice says how to free it", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const server = await serve();
+    const start = await sleeping(page);
+    const locked = () => page.evaluate(() => document.pointerLockElement !== null);
+    await visit(page, server);
+    await expect(title(page)).toHaveText("Playing solo", { timeout: 9000 });
+    await title(page).click();
+    await expect(button(page, "New private room")).toBeVisible();
+    await page.mouse.click(640, 600);
+    await expect.poll(locked).toBe(true);
+    await expect(button(page, "New private room")).toBeHidden();
+    await expect(page.locator("#escape")).toBeHidden();
+    await capture(page, "captured");
+    start();
+    await expect(notice(page)).toContainText("A room is ready. Esc frees the mouse.");
+    await expect(page.locator("#retry")).toBeDisabled();
+    await capture(page, "captured-ready");
+    await page.evaluate(() => document.exitPointerLock());
+    await expect(page.locator("#escape")).toBeHidden();
+    await page.locator("#retry").click();
+    await expect(title(page)).toHaveText("Playing with a bot");
 });
 
 test("a server that stays away for 10 seconds leaves the page solo", async ({ page }) => {

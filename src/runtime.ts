@@ -40,13 +40,12 @@ function recordingOptions(): RecordingOptions | undefined {
         : undefined;
 }
 
-/** A socket that neither opens nor fails in this long counts as no answer. */
-const OPEN_MS = 10_000;
-
 /** Plays in a room on the hosted server. */
 export function hosted(
     server: URL,
     place: Place,
+    /** A socket that neither opens nor fails in this long counts as no answer. */
+    openMs = 10_000,
     on: {
         room?(code: string): void;
         close?(error: ServerClose): void;
@@ -66,7 +65,7 @@ export function hosted(
             async initialize(world, progress) {
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 const late = new Promise((_, reject) => {
-                    timer = setTimeout(() => reject(new Error("The socket did not open")), OPEN_MS);
+                    timer = setTimeout(() => reject(new Error("The socket did not open")), openMs);
                 });
                 try {
                     await Promise.race([plugin.initialize!(world, progress), late]);

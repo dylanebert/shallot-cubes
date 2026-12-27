@@ -24,7 +24,7 @@
                 <summary class="panel-title" id="place" tabindex="-1"></summary>
                 <div class="fields">
                     <div class="pair" id="here">
-                        <output id="room-code" aria-label="Room code"></output>
+                        <span><output id="room-code" aria-label="Room code"></output> <span class="muted" id="private">Private</span></span>
                         <button id="copy" tabindex="-1">Copy link</button>
                         <button id="leave" tabindex="-1">Leave</button>
                     </div>
@@ -36,7 +36,7 @@
                 </div>
             </details>
             <div class="notice" id="notice" hidden>
-                <span id="reason" role="status"></span>
+                <span role="status"><span id="reason"></span> <span class="muted" id="escape" hidden>Esc frees the mouse.</span></span>
                 <button id="retry" tabindex="-1"></button>
             </div>
         </aside>

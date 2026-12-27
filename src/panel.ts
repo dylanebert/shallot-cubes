@@ -3,6 +3,8 @@ export interface View {
     title: string;
     /** The hosted room's code. Without one there is no link to copy and nothing to leave. */
     code?: string;
+    /** The room is private. */
+    hidden?: boolean;
     /** Nothing can be pressed while a room is being entered or left. */
     busy?: boolean;
     notice?: string;
@@ -40,6 +42,21 @@ export function mountPanel(press: {
         code.blur();
         press.join(code.value.trim().toUpperCase());
     };
+    // A captured mouse reaches nothing here, so nothing here looks as if it could be pressed.
+    let shown: string | undefined;
+    let busy = false;
+    const captured = () => document.pointerLockElement !== null;
+    const enable = () => {
+        for (const control of chrome.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+            "button, input",
+        ))
+            control.disabled = busy || captured();
+    };
+    document.addEventListener("pointerlockchange", () => {
+        if (captured()) panel.open = false;
+        else element("escape").hidden = true;
+        enable();
+    });
     let copied: ReturnType<typeof setTimeout> | undefined;
     copy.onclick = async () => {
         clearTimeout(copied);
@@ -62,17 +79,16 @@ export function mountPanel(press: {
             element("place").textContent = view.title;
             element("here").hidden = !view.code;
             element("room-code").textContent = view.code ?? "";
+            element("private").hidden = !view.hidden;
             element("notice").hidden = !view.notice;
+            // Said once, to a player whose notice came while the mouse was away.
+            if (view.notice !== shown) element("escape").hidden = !(view.retry && captured());
+            shown = view.notice;
             element("reason").textContent = view.notice ?? "";
             retry.hidden = !view.retry;
             retry.textContent = view.retry ?? "";
-            for (const control of chrome.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
-                "button, input",
-            ))
-                control.disabled = !!view.busy;
-        },
-        close() {
-            panel.open = false;
+            busy = !!view.busy;
+            enable();
         },
         /** Offers a left room's code back in the field. */
         offer(room: string) {

@@ -6,12 +6,13 @@
 }
 .ec { color: var(--ink); font: 400 13px/20px 'IBM Plex Sans', system-ui, sans-serif; }
 .ec [hidden] { display: none !important; }
-.ec.controls { position: absolute; z-index: 1; top: calc(24px + env(safe-area-inset-top)); right: calc(24px + env(safe-area-inset-right)); width: 300px; max-width: calc(100% - 32px); background: var(--bg2); border: 1px solid var(--line); border-radius: 2px; }
+.ec.controls { position: absolute; z-index: 1; top: calc(24px + env(safe-area-inset-top)); right: calc(24px + env(safe-area-inset-right)); width: 320px; max-width: calc(100% - 32px); background: var(--bg2); border: 1px solid var(--line); border-radius: 2px; }
 .ec .panel-title { min-height: 32px; padding: 12px 16px; font: 700 15px/20px 'JetBrains Mono', ui-monospace, monospace; cursor: pointer; }
 .ec .panel-title::marker { content: '▶ '; }
 .ec [open] > .panel-title::marker { content: '▼ '; }
 .ec .notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--line); }
 .ec .fields { display: grid; gap: 8px; padding: 8px 16px 16px; }
+.ec .muted { color: var(--muted); }
 .ec .pair { display: flex; align-items: center; gap: 8px; }
 .ec output { font: 400 13px/20px 'JetBrains Mono', ui-monospace, monospace; user-select: text; -webkit-user-select: text; }
 .ec .pair > :first-child { flex: 1; min-width: 0; }
