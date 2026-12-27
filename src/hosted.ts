@@ -9,8 +9,9 @@ export const MAX_ROOMS = 5;
 /** The rest stay for quick join, since anyone can hold a private room by asking for one. */
 export const MAX_PRIVATE_ROOMS = 3;
 
-/** The server's final close of a seat; its reason is one of the two below. Shallot never retries one. */
-export const SEAT_CLOSED = 4010;
+/** The server's final closes of a seat, each with its reason below. Shallot never retries one. */
+export const IDLE_CLOSE = 4010;
+export const BUDGET_CLOSE = 4011;
 export const IDLE = "idle";
 export const OVER_BUDGET = "over-budget";
 /** A player without input this long gives up the seat, so a forgotten tab lets the Machine stop. */

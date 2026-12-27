@@ -2,6 +2,7 @@ import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import type { World } from "@dylanebert/shallot";
 import type { Game } from "@dylanebert/shallot/multiplayer";
 import type { Budget } from "./budget";
+import { BUDGET_CLOSE, IDLE_CLOSE } from "./hosted";
 
 const PERIOD_MS = 10_000;
 const DEADLINE_MS = 1_900;
@@ -10,7 +11,19 @@ const SITES = new Set([
     "ap1.datadoghq.com", "ap2.datadoghq.com", "ddog-gov.com", "us2.ddog-gov.com",
 ]);
 
-type Outcome = "joins" | "over_budget" | "idle" | "budget_close" | "other";
+const CLOSES = ["left", "lost", "idle", "over_budget", "other"] as const;
+
+/** Leaving in the page is 4000; closing or reloading it is 1001. A page that dies, a dropped network
+ * (1006) and one that stopped answering (1013) look alike. The rest are faults. */
+function closeReason(code?: number): (typeof CLOSES)[number] {
+    switch (code) {
+        case 4000: case 1000: case 1001: case 1005: return "left";
+        case 1006: case 1013: return "lost";
+        case IDLE_CLOSE: return "idle";
+        case BUDGET_CLOSE: return "over_budget";
+        default: return "other";
+    }
+}
 interface Series {
     metric: string;
     type: 1 | 3;
@@ -46,7 +59,8 @@ export function startMetrics(budget: Budget, {
         `region:${/^[a-z]{3}$/.test(env.FLY_REGION ?? "") ? env.FLY_REGION : "unknown"}`,
     ];
     const rooms = new Map<World, { ticks: number; since: number; seats: number }>();
-    const counts = { joins: 0, over_budget: 0, idle: 0, budget_close: 0, other: 0 };
+    const counts = { joins: 0, refusals: 0 };
+    const closes = { left: 0, lost: 0, idle: 0, over_budget: 0, other: 0 };
     let previous = now();
     let bytes = budget.bytes;
     let cpu = process.cpuUsage();
@@ -69,11 +83,12 @@ export function startMetrics(budget: Budget, {
         add("rooms", rooms.size);
         add("players", [...rooms.values()].reduce((sum, room) => sum + room.seats, 0));
         add("joins", counts.joins, undefined, true);
-        add("refusals", counts.over_budget, "over_budget", true);
-        add("closes", counts.idle, "idle", true);
-        add("closes", counts.budget_close, "over_budget", true);
-        add("closes", counts.other, "other", true);
-        for (const name of Object.keys(counts) as Outcome[]) counts[name] = 0;
+        add("refusals", counts.refusals, "over_budget", true);
+        counts.joins = counts.refusals = 0;
+        for (const reason of CLOSES) {
+            add("closes", closes[reason], reason, true);
+            closes[reason] = 0;
+        }
         let slowest = Infinity;
         for (const room of rooms.values()) {
             // A room created just before collection has not had time to tick yet.
@@ -151,17 +166,12 @@ export function startMetrics(budget: Budget, {
                 },
                 onLeave(...args) {
                     rooms.get(args[0])!.seats--;
-                    counts.other++;
+                    closes[closeReason(args[4])]++;
                     game.onLeave?.(...args);
                 },
             };
         },
-        refuseBudget() { counts.over_budget++; },
-        closeAs(reason: "idle" | "budget_close") {
-            // Called after the synchronous onLeave from disconnect.
-            counts.other--;
-            counts[reason]++;
-        },
+        refuseBudget() { counts.refusals++; },
         async finish() {
             if (stopped) return;
             stopped = true;

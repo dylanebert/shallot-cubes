@@ -5,7 +5,7 @@
     "": {
       "name": "shallot-cubes",
       "dependencies": {
-        "@dylanebert/shallot": "file:vendor/shallot-a9534884.tgz",
+        "@dylanebert/shallot": "file:vendor/shallot-f274113f.tgz",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -33,7 +33,7 @@
 
     "@babel/types": ["@babel/types@7.29.20", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.20", "@babel/helper-validator-identifier": "^7.29.20" } }, "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="],
 
-    "@dylanebert/shallot": ["@dylanebert/shallot@vendor/shallot-a9534884.tgz", { "dependencies": { "@types/node": "^26.6.6", "@webgpu/types": "^0.1.74", "unplugin-typegpu": "~0.12.8" }, "peerDependencies": { "playwright": "^1.65.1", "typegpu": "~0.12.8", "vite": "^8.0.0", "webgpu": "^0.6.2", "wrangler": "4.151.3" }, "optionalPeers": ["playwright", "webgpu", "wrangler"], "hasInstallScript": true, "bin": { "shallot": "./dist/cli/shallot.js" } }, "sha512-vEZ3texeLNwTVTuRjQ1wJ3AcZfU3GbgflvUsV3xWZT/bv9izZsjIbvdh6Y1QlsNH+VfJWUddRzWRG94e1rNsRQ=="],
+    "@dylanebert/shallot": ["@dylanebert/shallot@vendor/shallot-f274113f.tgz", { "dependencies": { "@types/node": "^26.6.6", "@webgpu/types": "^0.1.74", "unplugin-typegpu": "~0.12.8" }, "peerDependencies": { "playwright": "^1.65.1", "typegpu": "~0.12.8", "vite": "^8.0.0", "webgpu": "^0.6.2", "wrangler": "4.151.3" }, "optionalPeers": ["playwright", "webgpu", "wrangler"], "hasInstallScript": true, "bin": { "shallot": "./dist/cli/shallot.js" } }, "sha512-yGE9iyzVK9qYctPneva0LU/nnawnV0mqAInPm9DcBmYkaarhjgs6yfQ949O117WVCtr/qT/ZRzXgKkwbQ7nBnQ=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

@@ -30,11 +30,10 @@ const budget = openBudget({
 });
 const metrics = startMetrics(budget);
 let turnedAway = performance.now();
-const idle = withIdleLimit(HOSTED, idleMs, undefined, metrics && (() => metrics.closeAs("idle")));
+const idle = withIdleLimit(HOSTED, idleMs);
 const game = withBudget(idle, budget, (action) => {
     turnedAway = performance.now();
-    if (action === "closed") metrics?.closeAs("budget_close");
-    else metrics?.refuseBudget();
+    if (action === "refused") metrics?.refuseBudget();
 });
 const server = serveRooms(metrics?.wrap(game) ?? game, {
     hostname: values.host,

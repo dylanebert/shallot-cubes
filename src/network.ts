@@ -98,11 +98,12 @@ export function clearSeat(world: World, slot: number) {
     world.storage(GrabHand).consumed.set(player, 0);
     world.storage(GrabHand).thrown.set(player, 0);
 }
-export const GAME_VERSION = "cubes-2";
+export const GAME_VERSION = "cubes-3";
 export const GAME: Game = {
     plugins: GAME_PLUGINS,
     schema: SCHEMA,
     maxClients: SLOTS.length,
+    sendInterval: 2,
     onCreate(world) {
         for (const eid of world.query([Body])) world.add(eid, Replicate);
         for (const [slot, { player }] of scene(world).players.entries())

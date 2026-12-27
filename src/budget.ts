@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import type { Plugin } from "@dylanebert/shallot";
 import { type Game, ServerSession } from "@dylanebert/shallot/multiplayer";
-import { OVER_BUDGET, SEAT_CLOSED } from "./hosted";
+import { BUDGET_CLOSE, OVER_BUDGET } from "./hosted";
 
 /** https://fly.io/docs/about/pricing on 2026-12-26: performance-1x with 2 GB in iad is $33.00 for
  * 30 days, billed by the second while started. */
@@ -105,7 +105,7 @@ export function withBudget(
                     if (!budget.spent) return;
                     const server = world.resource(ServerSession).server;
                     for (const { clientId } of [...(server?.peers.values() ?? [])]) {
-                        server?.disconnect(clientId, SEAT_CLOSED, OVER_BUDGET);
+                        server?.disconnect(clientId, BUDGET_CLOSE, OVER_BUDGET);
                         turnedAway("closed");
                     }
                 },

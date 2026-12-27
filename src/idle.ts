@@ -1,6 +1,6 @@
 import type { Plugin } from "@dylanebert/shallot";
 import { type ClientId, type Game, ServerSession } from "@dylanebert/shallot/multiplayer";
-import { IDLE, SEAT_CLOSED } from "./hosted";
+import { IDLE, IDLE_CLOSE } from "./hosted";
 
 const Activity = {
     create: () => new Map<ClientId, { at: number; input?: readonly number[] }>(),
@@ -12,7 +12,6 @@ export function withIdleLimit(
     game: Game,
     idleMs: number,
     now: () => number = () => performance.now(),
-    closed?: () => void,
 ): Game {
     const plugin: Plugin = {
         name: "IdleLimit",
@@ -26,10 +25,7 @@ export function withIdleLimit(
                     const server = world.resource(ServerSession).server;
                     const time = now();
                     for (const [client, { at }] of world.resource(Activity))
-                        if (time - at >= idleMs && server) {
-                            server.disconnect(client, SEAT_CLOSED, IDLE);
-                            closed?.();
-                        }
+                        if (time - at >= idleMs) server?.disconnect(client, IDLE_CLOSE, IDLE);
                 },
             },
         ],

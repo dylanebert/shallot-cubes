@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { TIMEOUT } from "@dylanebert/shallot/testing";
 import { seededRooms } from "../tests/rooms";
-import { HOSTED, IDLE, IDLE_MS, SEAT_CLOSED } from "./hosted";
+import { HOSTED, IDLE, IDLE_CLOSE, IDLE_MS } from "./hosted";
 import { withIdleLimit } from "./idle";
 
 setDefaultTimeout(TIMEOUT.node);
@@ -30,7 +30,7 @@ test("a player who sends the same input for three minutes loses the seat for goo
         expect(player.closes).toEqual([]);
         rooms.pass(1);
         await Promise.resolve();
-        expect(player.closes).toMatchObject([{ code: SEAT_CLOSED, reason: IDLE }]);
+        expect(player.closes).toMatchObject([{ code: IDLE_CLOSE, reason: IDLE }]);
         expect(player.resume()).toBe(false);
         expect(rooms.host.list()).toEqual([]);
     } finally {
@@ -91,7 +91,7 @@ test("dropping and resuming does not restart the three minutes", async () => {
         expect(player.closes).toEqual([]);
         rooms.pass(1);
         await Promise.resolve();
-        expect(player.closes).toMatchObject([{ code: SEAT_CLOSED, reason: IDLE }]);
+        expect(player.closes).toMatchObject([{ code: IDLE_CLOSE, reason: IDLE }]);
     } finally {
         rooms.dispose();
     }

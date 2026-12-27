@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { World } from "@dylanebert/shallot";
 import type { ClientId, Connection } from "@dylanebert/shallot/multiplayer";
 import { openBudget } from "./budget";
-import { HOSTED } from "./hosted";
+import { BUDGET_CLOSE, HOSTED, IDLE_CLOSE } from "./hosted";
 import { startMetrics } from "./metrics";
 
 const env = { DD_API_KEY: "fake", FLY_REGION: "iad", FLY_APP_NAME: "cubes", SHALLOT_VERSION: "a".repeat(40) };
@@ -54,8 +54,10 @@ test("collects aggregate capacity, outcome counts and the slowest active room", 
         game.onJoin!(a, 1, transport, client, "never-send-player-id");
         game.onJoin!(b, 1, transport, client, "never-send-player-id");
         game.onJoin!(b, 2, transport, client); // Bot occupies a seat but is not a visitor join.
-        game.onLeave!(a, 1, client);
-        metrics.closeAs("idle");
+        for (const code of [IDLE_CLOSE, BUDGET_CLOSE, 4000, 1001, 1006, 1003, undefined]) {
+            game.onJoin!(a, 3, transport, client);
+            game.onLeave!(a, 3, client, undefined, code);
+        }
         metrics.refuseBudget();
         budget.sent(123);
         c.dispose();
@@ -75,13 +77,13 @@ test("collects aggregate capacity, outcome counts and the slowest active room", 
             metric: "shallot.cubes.rooms", type: 3, points: [{ timestamp: 1_800_000_010, value: 2 }],
             tags: ["service:shallot-cubes", "env:prod", `version:${"a".repeat(40)}`, "region:iad"],
         });
-        expect(get("players").points[0].value).toBe(2);
+        expect(get("players").points[0].value).toBe(3);
         expect(get("ticks_per_second").points[0].value).toBe(57.5);
         expect(get("bytes_sent")).toMatchObject({ type: 1, interval: 10, points: [{ value: 123 }] });
         expect(get("joins").points[0].value).toBe(2);
         expect(get("refusals", "over_budget").points[0].value).toBe(1);
-        expect(get("closes", "idle").points[0].value).toBe(1);
-        expect(get("closes", "other").points[0].value).toBe(0);
+        expect(["idle", "over_budget", "left", "lost", "other"].map((reason) =>
+            get("closes", reason).points[0].value)).toEqual([1, 1, 2, 1, 2]);
         expect(get("month_limit_usd").points[0].value).toBe(5);
         expect(budget.bytes).toBe(123 + raw.length);
     } finally {

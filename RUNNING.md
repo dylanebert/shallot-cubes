@@ -42,13 +42,13 @@ Before a deploy, set the commit it comes from the same way:
 printf 'SHALLOT_VERSION=%s\n' "$(git rev-parse HEAD)" | flyctl secrets import --stage --app shallot-cubes
 ```
 
-All metrics have the `shallot.cubes.` prefix and the tags `service:shallot-cubes`, `env` (`prod` on Fly, as the page reports, `local` elsewhere), `version` (the staged commit or `unknown`) and `region` (`FLY_REGION` or `unknown`). There are at most 17 series per env/version/region combination:
+All metrics have the `shallot.cubes.` prefix and the tags `service:shallot-cubes`, `env` (`prod` on Fly, as the page reports, `local` elsewhere), `version` (the staged commit or `unknown`) and `region` (`FLY_REGION` or `unknown`). There are at most 19 series per env/version/region combination:
 
 | Question | Metrics |
 | --- | --- |
 | Can people join? | `joins` (new human admissions, not resumes), `refusals` (`reason:over_budget`) |
 | Is play keeping up? | `ticks_per_second` (slowest live room with at least one second of observation; no point without one); `event_loop_delay_ms.p50`, `.p95` and `.max` (process stalls, not tick execution time) |
-| Why did seats close? | `closes` (`reason:idle`, `reason:over_budget`, `reason:other`) |
+| Why did seats close? | `closes` (`reason:left`, by the button or by closing the page; `reason:lost`, a dropped connection or a page that died, counted once its 10 seconds to resume pass; `reason:idle`; `reason:over_budget`; `reason:other`, a fault) |
 | Is there room, and what does it cost? | `rooms` (live Worlds, not reservations), `players` (occupied seats, including those held for a dropped player), `bytes_sent`, `cpu_percent` (100 = one core), `rss_bytes`, `month_spend_usd`, `month_limit_usd`, `uptime_seconds` |
 
 Joins, refusals, closes and bytes are counts per collection interval; the other metrics are gauges. `bytes_sent` includes attempted game sends and the previous intake payload. Intake JSON bytes also count toward month spend; the estimate excludes HTTP, TLS and WebSocket framing. No room codes, addresses or player identifiers are sent.

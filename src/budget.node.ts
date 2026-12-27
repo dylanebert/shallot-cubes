@@ -6,7 +6,7 @@ import { DiagnosticsStore } from "@dylanebert/shallot";
 import { TIMEOUT } from "@dylanebert/shallot/testing";
 import { seededRooms } from "../tests/rooms";
 import { openBudget, withBudget } from "./budget";
-import { HOSTED, OVER_BUDGET, SEAT_CLOSED } from "./hosted";
+import { BUDGET_CLOSE, HOSTED, OVER_BUDGET } from "./hosted";
 
 setDefaultTimeout(TIMEOUT.node);
 const HOUR = 3_600_000;
@@ -99,7 +99,7 @@ test("the last cent closes every seat with its reason and admits no one after", 
         rooms.step(2);
         await Promise.resolve();
         for (const player of players) {
-            expect(player.closes).toMatchObject([{ code: SEAT_CLOSED, reason: OVER_BUDGET }]);
+            expect(player.closes).toMatchObject([{ code: BUDGET_CLOSE, reason: OVER_BUDGET }]);
             expect(player.resume()).toBe(false);
         }
         expect(rooms.host.list()).toEqual([]);
