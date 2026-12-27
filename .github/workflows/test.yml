@@ -42,4 +42,4 @@ jobs:
           sudo apt-get install -y mesa-vulkan-drivers
       - run: bun install
       - run: bunx playwright install chromium
-      - run: bunx playwright test
+      - run: bunx playwright test --reporter=list
