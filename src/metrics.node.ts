@@ -73,7 +73,7 @@ test("collects aggregate capacity, outcome counts and the slowest active room", 
             s.metric === `shallot.cubes.${name}` && (!reason || s.tags.includes(`reason:${reason}`)));
         expect(get("rooms")).toEqual({
             metric: "shallot.cubes.rooms", type: 3, points: [{ timestamp: 1_800_000_010, value: 2 }],
-            tags: ["service:shallot-cubes", "env:production", `version:${"a".repeat(40)}`, "region:iad"],
+            tags: ["service:shallot-cubes", "env:prod", `version:${"a".repeat(40)}`, "region:iad"],
         });
         expect(get("players").points[0].value).toBe(2);
         expect(get("ticks_per_second").points[0].value).toBe(57.5);

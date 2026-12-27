@@ -42,7 +42,7 @@ Before publishing a clean checkout, stage its commit too. The installed Shallot 
 printf 'SHALLOT_VERSION=%s\n' "$(git rev-parse HEAD)" | flyctl secrets import --stage --app shallot-cubes
 ```
 
-All metrics have the `shallot.cubes.` prefix and the tags `service:shallot-cubes`, `env` (`production` on Fly, `local` elsewhere), `version` (the staged commit or `unknown`) and `region` (`FLY_REGION` or `unknown`). There are at most 17 series per env/version/region combination:
+All metrics have the `shallot.cubes.` prefix and the tags `service:shallot-cubes`, `env` (`prod` on Fly, as the page reports, `local` elsewhere), `version` (the staged commit or `unknown`) and `region` (`FLY_REGION` or `unknown`). There are at most 17 series per env/version/region combination:
 
 | Question | Metrics |
 | --- | --- |

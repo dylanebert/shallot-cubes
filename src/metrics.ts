@@ -41,7 +41,7 @@ export function startMetrics(budget: Budget, {
     if (!key || !SITES.has(site)) return;
     const tags = [
         "service:shallot-cubes",
-        `env:${env.FLY_APP_NAME ? "production" : "local"}`,
+        `env:${env.FLY_APP_NAME ? "prod" : "local"}`,
         `version:${/^[a-f0-9]{40}$/.test(env.SHALLOT_VERSION ?? "") ? env.SHALLOT_VERSION : "unknown"}`,
         `region:${/^[a-z]{3}$/.test(env.FLY_REGION ?? "") ? env.FLY_REGION : "unknown"}`,
     ];
