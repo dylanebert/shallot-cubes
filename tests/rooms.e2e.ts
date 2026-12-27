@@ -66,8 +66,8 @@ for (const { name, use } of SIZES)
             const server = await serve();
             await visit(page, server);
             const code = await roomOf(page);
-            await expect(title(page)).toHaveText("Playing with a bot");
-            await capture(page, `${name}-room-bot`);
+            await expect(title(page)).toHaveText("1 playing");
+            await capture(page, `${name}-room-one`);
             const other = await context.newPage();
             await visit(other, server);
             expect(await roomOf(other)).toBe(code);
@@ -81,7 +81,7 @@ for (const { name, use } of SIZES)
             await capture(page, `${name}-panel`);
             await title(other).click();
             await button(other, "Leave").click();
-            await expect(title(page)).toHaveText("Playing with a bot");
+            await expect(title(page)).toHaveText("1 playing");
         });
 
         test("a private link brings a friend in, who can leave and come back", async ({
@@ -198,7 +198,7 @@ for (const { name, use } of SIZES)
             await expect(page.locator(".ec.controls")).toBeHidden();
             await capture(page, `${name}-joining`);
             start();
-            await expect(title(page)).toHaveText("Playing with a bot");
+            await expect(title(page)).toHaveText("1 playing");
             await expect(notice(page)).toBeHidden();
         });
         test("a slower start leaves the page solo and never interrupts it", async ({ page }) => {
@@ -218,7 +218,7 @@ for (const { name, use } of SIZES)
             await expectClear(page);
             await capture(page, `${name}-ready`);
             await button(page, "Join").and(page.locator("#retry")).click();
-            await expect(title(page)).toHaveText("Playing with a bot");
+            await expect(title(page)).toHaveText("1 playing");
         });
     });
 
@@ -291,7 +291,7 @@ test("a server that first refuses and then drops the page is tried again", async
     await page.waitForTimeout(1500);
     await expect(page.getByText("Joining…").first()).toBeVisible();
     await serve("--port", server.split(":")[1]!);
-    await expect(title(page)).toHaveText("Playing with a bot");
+    await expect(title(page)).toHaveText("1 playing");
     expect(sockets).toBe(2);
     expect(said).toEqual([]);
 });
@@ -319,7 +319,7 @@ test("a captured mouse closes the panel, and a new notice says how to free it", 
     await page.evaluate(() => document.exitPointerLock());
     await expect(page.locator("#escape")).toBeHidden();
     await page.locator("#retry").click();
-    await expect(title(page)).toHaveText("Playing with a bot");
+    await expect(title(page)).toHaveText("1 playing");
 });
 
 test("a server that stays away for 10 seconds leaves the page solo", async ({ page }) => {

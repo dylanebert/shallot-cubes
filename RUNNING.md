@@ -1,6 +1,6 @@
 # Running
 
-`bun run dev` alone plays solo in the tab, beside a bot. To play in rooms, start the server in another terminal and open Vite's URL with `?server=ws://127.0.0.1:3001` in two tabs:
+`bun run dev` alone plays solo in the tab. To play in rooms, start the server in another terminal and open Vite's URL with `?server=ws://127.0.0.1:3001` in two tabs:
 
 ```sh
 bun server.ts --host 127.0.0.1

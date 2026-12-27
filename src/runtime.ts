@@ -7,7 +7,6 @@ import {
     type SessionRecording,
     sessionRecording,
 } from "@dylanebert/shallot/multiplayer";
-import { withBot } from "./bot";
 import { HOSTED } from "./hosted";
 import { GAME, GAME_VERSION } from "./network";
 
@@ -83,15 +82,12 @@ export function hosted(
     };
 }
 
-/** The game as one tab plays it: a lone player always has the bot. */
-export const SOLO = withBot(GAME);
-
-/** Plays alone in this tab, with a server World of its own and a bot. */
+/** Plays alone in this tab, with a server World of its own. */
 export async function solo(
     faults: LinkFaults = { minDelay: 0, maxDelay: 0, loss: 0, duplication: 0 },
 ): Promise<Topology> {
     const recording = recordingOptions();
-    return local(SOLO, {
+    return local(GAME, {
         seed: 0x51a1107,
         recording: recording ? () => recording : undefined,
         faults,

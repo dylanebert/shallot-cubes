@@ -1,7 +1,6 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { TIMEOUT } from "@dylanebert/shallot/testing";
 import { seededRooms } from "../tests/rooms";
-import { withBot } from "./bot";
 import { HOSTED, IDLE, IDLE_MS, SEAT_CLOSED } from "./hosted";
 import { withIdleLimit } from "./idle";
 
@@ -10,7 +9,7 @@ const STILL = [0, 0, 0, -0.25, 0, 0, 0, 0];
 
 async function idleRooms() {
     let time = 0;
-    const rooms = await seededRooms(withIdleLimit(withBot(HOSTED), IDLE_MS, () => time));
+    const rooms = await seededRooms(withIdleLimit(HOSTED, IDLE_MS, () => time));
     return {
         ...rooms,
         /** Moves the idle clock alone, then lets every client send its input. */
@@ -33,7 +32,6 @@ test("a player who sends the same input for three minutes loses the seat for goo
         await Promise.resolve();
         expect(player.closes).toMatchObject([{ code: SEAT_CLOSED, reason: IDLE }]);
         expect(player.resume()).toBe(false);
-        // The bot was beside them and keeps nothing open.
         expect(rooms.host.list()).toEqual([]);
     } finally {
         rooms.dispose();

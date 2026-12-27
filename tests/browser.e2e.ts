@@ -199,10 +199,9 @@ test("F3 has no network section without registered network diagnostics", async (
         .toBe(false);
 });
 
-test("the bot is visible and the local client predicts the cubes it walks into", async ({ page }) => {
+test("the local client predicts the cubes it walks into", async ({ page }) => {
     const errors = await open(page);
     const start = await frames(page, 30);
-    expect(await page.evaluate(() => window.game.avatarPixels())).toBeGreaterThan(5);
     await page.evaluate(() => window.game.key("KeyW", true));
     const pushed = await frames(page, 130);
     await page.evaluate(() => window.game.key("KeyW", false));
@@ -249,30 +248,6 @@ test("a thrown cube and a remote walker snap back without a render trail under l
     expect(errors).toEqual([]);
 });
 
-test("the in-tab bot grabs and throws a cube that stays inside the edge", async ({ page }) => {
-    const errors = await open(page);
-    let holding = await frames(page, 60);
-    const held = () => holding.cubes.findIndex((cube) => cube.seat === 2);
-    for (let wait = 0; wait < 12 && held() < 0; wait++) holding = await frames(page, 10);
-    const index = held();
-    expect(index).toBeGreaterThanOrEqual(0);
-    const released = await frames(page, 110);
-    expect(released.cubes[index]).toMatchObject({ seat: 0, lastSeat: 2 });
-    expect(
-        Math.hypot(
-            ...released.cubes[index]!.pose.map((v, i) => v - holding.cubes[index]!.pose[i]!),
-        ),
-    ).toBeGreaterThan(1);
-    const settled = await frames(page, 75);
-    const [x, y, z] = settled.cubes[index]!.pose;
-    expect(x).toBeGreaterThan(-17.3);
-    expect(x).toBeLessThan(22.3);
-    expect(z).toBeGreaterThan(-6.8);
-    expect(z).toBeLessThan(32.8);
-    expect(y).toBeGreaterThan(0.5);
-    expect(errors).toEqual([]);
-});
-
 test("four pages use their own cameras and share the same Bun server and cubes", async ({
     page,
     context,
@@ -284,6 +259,7 @@ test("four pages use their own cameras and share the same Bun server and cubes",
     const start = await frames(page, 2),
         remoteStart = await frames(other, 2);
     expect([start.slot, remoteStart.slot].sort()).toEqual([0, 1]);
+    expect(await page.evaluate(() => window.game.avatarPixels())).toBeGreaterThan(5);
     await page.evaluate(() => window.game.key("KeyW", true));
     let own = start,
         remote = remoteStart;

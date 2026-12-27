@@ -3,7 +3,7 @@ import { SERVER_FULL_CLOSE_CODE } from "@dylanebert/shallot/multiplayer";
 import { AppPlugin } from "./app";
 import { IDLE, IDLE_MS, OVER_BUDGET, RECONNECT_MS } from "./hosted";
 import { hud } from "./hud";
-import { ClientSession, company } from "./network";
+import { ClientSession, players } from "./network";
 import { mountPanel } from "./panel";
 import {
     endpoint,
@@ -217,10 +217,9 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
     const confirmed = () =>
         app?.world.resource(ClientSession).client?.prediction.receiver.confirmed ?? -1;
     const present = () => {
-        const { people, bots } = company(app!.world);
+        const people = players(app!.world);
         // Before the first image the room looks empty.
-        const now =
-            people > 1 ? `${people} playing` : bots ? "Playing with a bot" : people ? "In a room" : title;
+        const now = people ? `${people} playing` : title;
         if (now === title) return;
         title = now;
         show();
@@ -275,7 +274,7 @@ async function enter(place: Place, deadline = performance.now() + HOLD_MS): Prom
         return enter(place, deadline);
     }
     app.world.addSystem({
-        name: "show-company",
+        name: "show-players",
         group: "simulation",
         update() {
             if (dropped && confirmed() <= dropped.confirmed) return;

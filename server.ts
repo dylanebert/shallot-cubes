@@ -1,6 +1,5 @@
 import { parseArgs } from "node:util";
 import { serveRooms } from "@dylanebert/shallot/multiplayer/bun";
-import { withBot } from "./src/bot";
 import { openBudget, withBudget } from "./src/budget";
 import { HOSTED, IDLE_MS, MAX_PRIVATE_ROOMS, MAX_ROOMS } from "./src/hosted";
 import { withIdleLimit } from "./src/idle";
@@ -29,7 +28,7 @@ const budget = openBudget({
     limit: Number(values.budget),
 });
 let turnedAway = performance.now();
-const game = withBudget(withIdleLimit(withBot(HOSTED), idleMs), budget, () => {
+const game = withBudget(withIdleLimit(HOSTED, idleMs), budget, () => {
     turnedAway = performance.now();
 });
 const server = serveRooms(game, {

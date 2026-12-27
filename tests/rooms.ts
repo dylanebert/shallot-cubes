@@ -27,7 +27,7 @@ export async function seededRooms(game: Game, maxRooms?: number) {
             world,
             closes: [] as { code?: number; reason?: string }[],
             client: () => world.resource(ClientSession).client!,
-            /** Seats this player sees taken, the bot's included. */
+            /** Seats this player sees taken. */
             taken: () =>
                 [...world.query([ConnectionSlot])].map((e) => world.get(e, ConnectionSlot)!.slot),
             quit() {
