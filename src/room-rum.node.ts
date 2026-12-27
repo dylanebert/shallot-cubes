@@ -5,8 +5,11 @@ test("an attempt succeeds once, followed by one meeting and the stay's final tot
     let time = 400;
     const events: unknown[] = [];
     const ready: (() => void)[] = [];
-    const sdk: Rum = {
-        onReady: (callback) => ready.push(callback),
+    // As on a page whose game starts before the SDK's script has loaded.
+    const stub: Rum = { onReady: (callback) => ready.push(callback) };
+    let sdk = stub;
+    const loaded: Rum = {
+        onReady: (callback) => callback(),
         startFeatureOperation: (...args) => events.push(["start", ...args]),
         succeedFeatureOperation: (...args) => events.push(["succeed", ...args]),
         addAction: (...args) => events.push(args),
@@ -27,6 +30,7 @@ test("an attempt succeeds once, followed by one meeting and the stay's final tot
     rum.joined();
     rum.observe(2);
     expect(events).toEqual([]);
+    sdk = loaded;
     for (const callback of ready) callback();
     const first = `${performance.timeOrigin}:1`;
     const second = `${performance.timeOrigin}:2`;

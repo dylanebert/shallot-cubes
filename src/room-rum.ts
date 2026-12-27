@@ -48,10 +48,11 @@ export function roomRum(
         | undefined;
     function send(emit: (rum: Rum) => void) {
         try {
-            const rum = sdk();
-            rum?.onReady(() => {
+            sdk()?.onReady(() => {
                 try {
-                    emit(rum);
+                    // Until its script loads, the SDK is a stub that only queues. The loaded one replaces it.
+                    const rum = sdk();
+                    if (rum) emit(rum);
                 } catch {
                     // Telemetry never drives the game.
                 }
