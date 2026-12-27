@@ -12,7 +12,7 @@ bun server.ts --host 127.0.0.1
 
 - It quick-joins a public room, or the room in `?room=<code>`
 - It plays solo, says why and offers one press to try again when every room is full, the server does not answer, the seat was idle or the month's budget is spent. It never rejoins by itself once a seat is lost
-- An answer that takes over a second, as a stopped Machine's does, starts the solo game first and joins when it comes
+- It holds the loading screen up to 6 seconds for a stopped Machine to start. Past that it plays solo, and offers one press to join once the server answers
 
 ## The server
 

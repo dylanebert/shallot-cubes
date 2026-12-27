@@ -130,6 +130,18 @@ async function privateRoom(server: string) {
     });
     return { code, seat };
 }
+/** Holds the page's first request until the returned call, as a stopped Machine does. */
+async function sleeping(page: Page) {
+    let start = () => {};
+    const started = new Promise<void>((resolve) => {
+        start = resolve;
+    });
+    await page.route("**/rooms", async (route) => {
+        await started;
+        await route.continue();
+    });
+    return start;
+}
 /** Stops every server this test started, as a crash would. */
 const crash = () => {
     for (const server of servers.splice(0)) server.kill("SIGKILL");
@@ -171,27 +183,38 @@ for (const { name, use } of SIZES)
             await button(page, "Rejoin").click();
             await roomOf(page);
         });
-        test("while the server starts the page plays solo, then joins by itself", async ({
-            page,
-        }) => {
+        test("a stopped server's start is waited out on the loading screen", async ({ page }) => {
             const server = await serve();
-            let start = () => {};
-            const started = new Promise<void>((resolve) => {
-                start = resolve;
-            });
-            await page.route("**/rooms", async (route) => {
-                await started;
-                await route.continue();
-            });
+            const start = await sleeping(page);
             await visit(page, server);
-            await expect(title(page)).toHaveText("Joining…");
-            await expect(notice(page)).toContainText("The server is starting.");
-            await expect(page.locator(".reticle")).toBeVisible();
-            await expect(page.locator("[data-shallot-loading]")).toHaveCount(0);
+            const loading = page.locator("[data-shallot-bootstrap]");
+            await expect(loading).toHaveText("Joining…");
+            await page.waitForTimeout(2000);
+            await expect(loading).toBeVisible();
+            await expect(page.locator(".ec.controls")).toBeHidden();
             await capture(page, `${name}-joining`);
             start();
-            await roomOf(page);
+            await expect(title(page)).toHaveText("Playing with a bot");
             await expect(notice(page)).toBeHidden();
+        });
+        test("a slower start leaves the page solo and never interrupts it", async ({ page }) => {
+            const server = await serve();
+            const start = await sleeping(page);
+            await visit(page, server);
+            await expect(title(page)).toHaveText("Playing solo", { timeout: 9000 });
+            await expect(notice(page)).toContainText("The server is still starting.");
+            await capture(page, `${name}-still-starting`);
+            const game = await page.locator(".reticle").elementHandle();
+            start();
+            await expect(notice(page)).toContainText("A room is ready.");
+            await expect(title(page)).toHaveText("Playing solo");
+            // The overlay belongs to the World, so the same one means the same game.
+            expect(await game!.evaluate((reticle) => reticle.isConnected)).toBe(true);
+            expect(await publicRooms(server)).toEqual([]);
+            await expectClear(page);
+            await capture(page, `${name}-ready`);
+            await button(page, "Join").and(page.locator("#retry")).click();
+            await expect(title(page)).toHaveText("Playing with a bot");
         });
     });
 
@@ -215,7 +238,7 @@ test("at the budget the page goes solo, and the server stops and stays closed", 
         expect(await exit).toBe(0);
         await serve("--budget", "0.00006", "--port", server.split(":")[1]!);
         await button(page, "Try again").click();
-        await expect(title(page)).toHaveText("Joining…");
+        await expect(notice(page)).toBeHidden();
         await expect(notice(page)).toContainText("Rooms are closed until next month.");
     } finally {
         delete process.env.SHALLOT_DATA_DIR;
