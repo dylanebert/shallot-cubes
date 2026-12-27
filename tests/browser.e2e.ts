@@ -259,7 +259,13 @@ test("four pages use their own cameras and share the same Bun server and cubes",
     const start = await frames(page, 2),
         remoteStart = await frames(other, 2);
     expect([start.slot, remoteStart.slot].sort()).toEqual([0, 1]);
-    expect(await page.evaluate(() => window.game.avatarPixels())).toBeGreaterThan(5);
+    // The second player reaches the first page some frames after its own page has joined.
+    await expect
+        .poll(async () => {
+            await frames(page, 2);
+            return page.evaluate(() => window.game.avatarPixels());
+        })
+        .toBeGreaterThan(5);
     await page.evaluate(() => window.game.key("KeyW", true));
     let own = start,
         remote = remoteStart;
