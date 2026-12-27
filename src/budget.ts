@@ -41,9 +41,15 @@ export function openBudget(options: {
         file && existsSync(file)
             ? JSON.parse(readFileSync(file, "utf8"))
             : { month: "", seconds: 0, bytes: 0 };
+    // Report process bytes from the existing meter, excluding any usage loaded at startup.
+    let bytesBeforeMonth = -spend.bytes;
     const budget = {
+        limit,
         sent(bytes: number) {
             spend.bytes += bytes;
+        },
+        get bytes() {
+            return bytesBeforeMonth + spend.bytes;
         },
         get dollars() {
             return (
@@ -59,7 +65,10 @@ export function openBudget(options: {
             const time = now();
             const month = new Date(time).toISOString().slice(0, 7);
             // A clock that steps back must not forgive the month.
-            if (month > spend.month) spend = { month, seconds: 0, bytes: 0 };
+            if (month > spend.month) {
+                bytesBeforeMonth += spend.bytes;
+                spend = { month, seconds: 0, bytes: 0 };
+            }
             // A longer gap between ticks is the clock being set, not time that ran.
             spend.seconds += Math.max(0, Math.min(60_000, time - counted)) / 1000;
             counted = time;
@@ -79,7 +88,11 @@ export function openBudget(options: {
 export type Budget = ReturnType<typeof openBudget>;
 
 /** Meters what each player is sent. Once the budget is spent it closes every seat and refuses new ones. */
-export function withBudget(game: Game, budget: Budget, turnedAway: () => void = () => {}): Game {
+export function withBudget(
+    game: Game,
+    budget: Budget,
+    turnedAway: (action: "refused" | "closed") => void = () => {},
+): Game {
     const plugin: Plugin = {
         name: "Budget",
         dependencies: game.plugins,
@@ -93,7 +106,7 @@ export function withBudget(game: Game, budget: Budget, turnedAway: () => void = 
                     const server = world.resource(ServerSession).server;
                     for (const { clientId } of [...(server?.peers.values() ?? [])]) {
                         server?.disconnect(clientId, SEAT_CLOSED, OVER_BUDGET);
-                        turnedAway();
+                        turnedAway("closed");
                     }
                 },
             },
@@ -104,7 +117,7 @@ export function withBudget(game: Game, budget: Budget, turnedAway: () => void = 
         plugins: [...game.plugins, plugin],
         async onAuth() {
             if (!budget.spent) return { playerId: crypto.randomUUID() };
-            turnedAway();
+            turnedAway("refused");
             return { reason: OVER_BUDGET };
         },
         onJoin(world, eid, connection, client, player) {

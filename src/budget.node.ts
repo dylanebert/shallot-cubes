@@ -53,6 +53,8 @@ test("a new month in UTC starts again, and a clock that steps back does not", ()
     time = Date.UTC(2027, 0, 1);
     budget.tick();
     expect(budget.spent).toBe(false);
+    budget.sent(10);
+    expect(budget.bytes).toBe(1.5e9 + 10);
 });
 
 test("a crash loses under a minute, and a restart does not count the time between", () => {
@@ -60,6 +62,8 @@ test("a crash loses under a minute, and a restart does not count the time betwee
         let time = START;
         const open = () => openBudget({ directory, limit: 5, now: () => time });
         const crashed = open();
+        crashed.sent(1e9);
+        crashed.save();
         for (let second = 0; second < 1000; second++) {
             time += 1000;
             crashed.tick();
@@ -67,6 +71,7 @@ test("a crash loses under a minute, and a restart does not count the time betwee
         const before = crashed.dollars;
         time += 10 * HOUR;
         const again = open();
+        expect(again.bytes).toBe(0);
         const minute = 60 * (33 / 720 / 3600);
         expect(again.dollars).toBeGreaterThan(before - minute);
         expect(again.dollars).toBeLessThanOrEqual(before);

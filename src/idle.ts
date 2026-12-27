@@ -12,6 +12,7 @@ export function withIdleLimit(
     game: Game,
     idleMs: number,
     now: () => number = () => performance.now(),
+    closed?: () => void,
 ): Game {
     const plugin: Plugin = {
         name: "IdleLimit",
@@ -25,7 +26,10 @@ export function withIdleLimit(
                     const server = world.resource(ServerSession).server;
                     const time = now();
                     for (const [client, { at }] of world.resource(Activity))
-                        if (time - at >= idleMs) server?.disconnect(client, SEAT_CLOSED, IDLE);
+                        if (time - at >= idleMs && server) {
+                            server.disconnect(client, SEAT_CLOSED, IDLE);
+                            closed?.();
+                        }
                 },
             },
         ],
