@@ -23,14 +23,23 @@ export type Rum = {
 type Join = { operationKey: string; how: JoinMethod; started: number };
 const JOIN = "join_room";
 
-export function roomRum(sdk: () => Rum | undefined, holdMs: number, now = () => performance.now()) {
+export function roomRum(
+    sdk: () => Rum | undefined,
+    holdMs: number,
+    /** How long the server keeps a seat nobody is in. */
+    vacantMs: number,
+    now = () => performance.now(),
+) {
     let sequence = 0;
     let pending: Join | undefined;
     let stay:
         | {
               at: number;
               join: Join;
+              /** Most people at once, or 0 before the first image. */
               peak: number;
+              /** Fewest seats taken so far. */
+              fewest: number;
               grabs: number;
               lastGrab: number;
               corrections: number;
@@ -68,12 +77,20 @@ export function roomRum(sdk: () => Rum | undefined, holdMs: number, now = () => 
         if (stay.peak === 0) {
             const outcome = result(stay.join, stay.at, { people });
             send((rum) => rum.succeedFeatureOperation?.(JOIN, outcome));
+            stay.peak = 1;
+            stay.fewest = people;
         }
-        if (people > 1 && stay.peak < 2) {
-            const since_join_ms = Math.round(now() - stay.at);
-            send((rum) => rum.addAction?.("room_met", { since_join_ms }));
+        stay.fewest = Math.min(stay.fewest, people);
+        // A seat taken on arrival may be one just left, even this visitor's own before a reload.
+        const since = now() - stay.at;
+        const arrived = people > stay.fewest;
+        if (people > 1 && (stay.peak > 1 || arrived || since >= vacantMs)) {
+            if (stay.peak < 2) {
+                const since_join_ms = arrived ? Math.round(since) : 0;
+                send((rum) => rum.addAction?.("room_met", { since_join_ms }));
+            }
+            stay.peak = Math.max(stay.peak, people);
         }
-        stay.peak = Math.max(stay.peak, people);
         if (grab !== undefined && grab > stay.lastGrab) {
             stay.lastGrab = grab;
             stay.grabs++;
@@ -97,6 +114,7 @@ export function roomRum(sdk: () => Rum | undefined, holdMs: number, now = () => 
                 at,
                 join: pending,
                 peak: 0,
+                fewest: 0,
                 grabs: 0,
                 lastGrab: 0,
                 corrections: 0,

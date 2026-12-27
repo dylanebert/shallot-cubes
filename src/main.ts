@@ -47,7 +47,7 @@ let notice: Notice = { text: "" };
 let seats = "";
 let busy = false;
 const sdk = () => (window as Window & { DD_RUM?: Rum }).DD_RUM;
-const rum = roomRum(sdk, HOLD_MS);
+const rum = roomRum(sdk, HOLD_MS, RECONNECT_MS);
 function endRoom(why: EndReason, wentSolo: boolean) {
     if (!sdk()) return;
     const history = room && app?.world.resource(DiagnosticsStore).get("network/round_trip");

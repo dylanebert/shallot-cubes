@@ -79,8 +79,8 @@ async function expectClear(page: Page) {
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThan(height / 2 - 40);
 }
-test("RUM measures joining, meeting and leaving without a real SDK", async ({ page, context }) => {
-    await context.addInitScript(() => {
+test("RUM measures joining, meeting and leaving without a real SDK", async ({ page }) => {
+    await page.addInitScript(() => {
         const actions: unknown[] = [];
         Object.assign(window, {
             roomActions: actions,
@@ -99,21 +99,14 @@ test("RUM measures joining, meeting and leaving without a real SDK", async ({ pa
     const server = await serve();
     await visit(page, server);
     await expect(title(page)).toHaveText("1/4");
-    const other = await context.newPage();
-    await visit(other, server);
+    await holdSeat(`ws://${server}/?intent=joinOrCreate`);
     await expect(title(page)).toHaveText("2/4");
-    await expect(title(other)).toHaveText("2/4");
-    const actionsOf = (tab: Page) =>
-        tab.evaluate(() => (window as unknown as { roomActions: unknown[] }).roomActions);
+    const actions = () =>
+        page.evaluate(() => (window as unknown as { roomActions: unknown[] }).roomActions);
     const start = ["start", "join_room", expect.objectContaining({ context: { how: "quick" } })];
     const success = (people: number) => ["succeed", "join_room", expect.objectContaining({
         context: expect.objectContaining({ how: "quick", people }),
     })];
-    expect(await actionsOf(other)).toEqual([
-        start,
-        success(2),
-        ["room_met", { since_join_ms: expect.any(Number) }],
-    ]);
     await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
         document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
@@ -122,21 +115,25 @@ test("RUM measures joining, meeting and leaving without a real SDK", async ({ pa
     await title(page).click();
     await button(page, "Leave").click();
     await expect(notice(page)).toContainText("You left the room.");
-    expect(await actionsOf(page)).toEqual([
+    const first = [
         start,
         success(1),
         ["room_met", { since_join_ms: expect.any(Number) }],
         ["room_ended", expect.objectContaining({ why: "left", went_solo: 1, peak_people: 2, grabs: 0 })],
+    ];
+    expect(await actions()).toEqual(first);
+    await button(page, "Quick join").click();
+    await expect(title(page)).toHaveText("2/4");
+    await page.evaluate(() => window.dispatchEvent(new Event("shallot:page-ending")));
+    expect(await actions()).toEqual([
+        ...first,
+        start,
+        success(2),
+        ["room_ended", expect.objectContaining({ why: "page closed", went_solo: 0, peak_people: 1 })],
     ]);
-    await other.evaluate(() => window.dispatchEvent(new Event("shallot:page-ending")));
-    expect((await actionsOf(other)).at(-1)).toEqual([
-        "room_ended",
-        expect.objectContaining({ why: "page closed", went_solo: 0, peak_people: 2 }),
-    ]);
-    const refused = await context.newPage();
-    await visit(refused, server, "ZZZZZZZZZZ");
-    await expect(notice(refused)).toContainText("That room has closed.");
-    expect(await actionsOf(refused)).toEqual([
+    await visit(page, server, "ZZZZZZZZZZ");
+    await expect(notice(page)).toContainText("That room has closed.");
+    expect(await actions()).toEqual([
         ["start", "join_room", expect.objectContaining({ context: { how: "code" } })],
         ["fail", "join_room", "error", expect.objectContaining({
             context: expect.objectContaining({ how: "code", why: "room closed", went_solo: 1 }),

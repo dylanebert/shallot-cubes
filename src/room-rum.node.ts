@@ -11,7 +11,7 @@ test("an attempt succeeds once, followed by one meeting and the stay's final tot
         succeedFeatureOperation: (...args) => events.push(["succeed", ...args]),
         addAction: (...args) => events.push(args),
     };
-    const rum = roomRum(() => sdk, 6000, () => time);
+    const rum = roomRum(() => sdk, 6000, 10_000, () => time);
     rum.start("private made", time);
     time = 6500;
     rum.joined();
@@ -44,7 +44,6 @@ test("an attempt succeeds once, followed by one meeting and the stay's final tot
         ["succeed", "join_room", { operationKey: second, context: {
             wait_ms: 10, how: "rejoin", people: 2, passed_hold: 0,
         } }],
-        ["room_met", { since_join_ms: 0 }],
     ]);
 });
 
@@ -54,7 +53,7 @@ test("a refusal fails the attempt; closing while waiting abandons it; neither en
         onReady: (callback) => callback(),
         failFeatureOperation: (...args) => events.push(args),
         addAction: (...args) => events.push(args),
-    }), 6000, () => 20);
+    }), 6000, 10_000, () => 20);
     rum.start("code", 10);
     rum.failed("room full", true);
     rum.ended("room full", true);
@@ -77,7 +76,7 @@ test("missing or failing SDK never interrupts the game", () => {
         startFeatureOperation() { throw new Error("startFeatureOperation"); },
         addAction() { throw new Error("addAction"); },
     })]) {
-        const rum = roomRum(sdk, 6000, () => 20);
+        const rum = roomRum(sdk, 6000, 10_000, () => 20);
         expect(() => {
             rum.start("quick", 10);
             rum.joined();
@@ -85,4 +84,31 @@ test("missing or failing SDK never interrupts the game", () => {
             rum.ended("lost", true);
         }).not.toThrow();
     }
+});
+
+test("a seat taken on arrival is a person only once it outlasts a vacant one", () => {
+    let time = 0;
+    const events: unknown[] = [];
+    const rum = roomRum(() => ({
+        onReady: (callback) => callback(),
+        addAction: (...args) => events.push(args),
+    }), 6000, 10_000, () => time);
+    const stay = (seats: [at: number, people: number][]) => {
+        events.length = 0;
+        const from = time;
+        rum.start("quick", time);
+        rum.joined();
+        for (const [at, people] of seats) {
+            time = from + at;
+            rum.observe(people);
+        }
+        rum.ended("left", true);
+        const ended = events.pop() as [string, { peak_people: number }];
+        return [...events, ended[1].peak_people];
+    };
+    // A reload: the page's own old seat is let go.
+    expect(stay([[0, 2], [9_900, 2], [10_000, 1], [30_000, 1]])).toEqual([1]);
+    expect(stay([[0, 2], [9_900, 2], [10_000, 2]])).toEqual([["room_met", { since_join_ms: 0 }], 2]);
+    expect(stay([[0, 2], [4_000, 1], [5_000, 2]])).toEqual([["room_met", { since_join_ms: 5000 }], 2]);
+    expect(stay([[0, 2], [3_000, 3]])).toEqual([["room_met", { since_join_ms: 3000 }], 3]);
 });
