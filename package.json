@@ -10,7 +10,7 @@
         "test": "bun test ./src/*.node.ts"
     },
     "dependencies": {
-        "@dylanebert/shallot": "file:vendor/shallot-0.11.2.tgz"
+        "@dylanebert/shallot": "file:vendor/shallot-0.11.3.tgz"
     },
     "devDependencies": {
         "@types/bun": "^1.5.0",
