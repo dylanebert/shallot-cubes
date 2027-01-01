@@ -27,29 +27,33 @@ const invalid = [
     ["negative throw", [0, 1, 0, 0, 0, 0, 0, -1]],
     ["overflowed throw", [0, 1, 0, 0, 0, 0, 0, 2 ** 32]],
 ] as const;
-for (const [name, values] of invalid) {
-    test(`server refuses intent with ${name}`, async () => {
-        const session = await createSession(GAME, { seed: 5, clients: 1 });
-        const app = session.server;
-        try {
-            const player = scene(app.world).players[0]!.player;
-            const [startX, , startZ] = app.world.get(player, Transform)!.translation;
-            const input = new IntentSender(session.clients[0]!.connection!);
-            input.record(1, "input", [...values]);
+
+test("server refuses every malformed intent, and still takes the next valid one", async () => {
+    const session = await createSession(GAME, { seed: 5, clients: 1 });
+    const { world } = session.server;
+    try {
+        const player = scene(world).players[0]!.player;
+        const input = new IntentSender(session.clients[0]!.connection!);
+        const send = async (values: readonly number[]) => {
+            input.record(world.time.fixedTick + 1, "input", [...values]);
             input.flush();
-            await session.step(session.server);
-            expect(app.world.get(player, PlayerInput)?.move ?? [0, 0]).toEqual([0, 0]);
-            expect(app.world.get(player, PlayerInput)?.sprint ?? 0).toBe(0);
-            expect(app.world.get(player, PlayerInput)?.jumpPresses ?? 0).toBe(0);
-            expect(app.world.get(player, PlayerInput)?.grabPresses ?? 0).toBe(0);
-            expect(app.world.get(player, PlayerInput)?.throwPresses ?? 0).toBe(0);
-            expect(app.world.storage(GlobalTransform).translation.x.get(player)).toBe(startX);
-            expect(app.world.storage(GlobalTransform).translation.z.get(player)).toBe(startZ);
-        } finally {
-            await session.dispose();
+            await session.step(session.server, 2);
+            return world.get(player, PlayerInput);
+        };
+        const { translation } = world.storage(GlobalTransform);
+        const start = [translation.x.get(player), translation.z.get(player)];
+        for (const [name, values] of invalid) {
+            const read = await send(values);
+            expect([...(read?.move ?? [0, 0])], name).toEqual([0, 0]);
+            for (const field of ["sprint", "jumpPresses", "grabPresses", "throwPresses"] as const)
+                expect(read?.[field] ?? 0, `${name}: ${field}`).toBe(0);
         }
-    });
-}
+        expect([translation.x.get(player), translation.z.get(player)]).toEqual(start);
+        expect([...(await send([0, 1, 0, 0, 1, 0, 1, 0]))!.move]).toEqual([0, 1]);
+    } finally {
+        await session.dispose();
+    }
+});
 
 test("the connection selects the avatar; operations and requested future ticks cannot move another player", async () => {
     const session = await createSession(GAME, { seed: 1, clients: 2 });

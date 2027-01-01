@@ -1,0 +1,7 @@
+{
+    "tiers": [
+        { "tests": ["src/*.node.ts"], "flags": [] },
+        { "tests": ["src/cubes.node.ts"], "flags": [] }
+    ],
+    "modules": ["."]
+}

@@ -32,3 +32,30 @@ test("a left seat is counted out, and its next player begins at its start", asyn
         rooms.dispose();
     }
 });
+
+test("a player takes the lowest free seat, never one that is held", async () => {
+    const rooms = await seededRooms(HOSTED, 1);
+    try {
+        const seated = new Map<number, Awaited<ReturnType<typeof rooms.join>>>();
+        const join = async () => {
+            const player = await rooms.join();
+            const { slot } = player.client();
+            expect(seated.has(slot)).toBe(false);
+            seated.set(slot, player);
+            return slot;
+        };
+        const leave = (slot: number) => {
+            seated.get(slot)!.quit();
+            seated.delete(slot);
+            rooms.step(5);
+        };
+        expect([await join(), await join(), await join()]).toEqual([0, 1, 2]);
+        leave(1);
+        leave(0);
+        expect([await join(), await join(), await join()]).toEqual([0, 1, 3]);
+        leave(2);
+        expect(await join()).toBe(2);
+    } finally {
+        rooms.dispose();
+    }
+});

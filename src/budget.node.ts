@@ -78,6 +78,20 @@ test("a crash loses under a minute, and a restart does not count the time betwee
     });
 });
 
+test("a clock that steps back does not stop the record being kept", () => {
+    withDirectory((directory) => {
+        let time = START;
+        const budget = openBudget({ directory, limit: 5, now: () => time });
+        const kept = () => JSON.parse(readFileSync(join(directory, "spend.json"), "utf8")).seconds;
+        time -= 10 * HOUR;
+        for (let second = 0; second < 100; second++) {
+            time += 1000;
+            budget.tick();
+        }
+        expect(kept()).toBeGreaterThan(60);
+    });
+});
+
 test("an unreadable record stops the server rather than forgiving the month", () => {
     withDirectory((directory) => {
         openBudget({ directory, limit: 5 }).save();
