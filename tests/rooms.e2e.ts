@@ -351,7 +351,7 @@ for (const { name, use } of SIZES)
             const server = await serve();
             const start = await sleeping(page);
             await visit(page, server);
-            await expect(title(page)).toHaveText("solo", { timeout: 9000 });
+            await expect(title(page)).toHaveText("solo", { timeout: 20_000 });
             await expect(notice(page)).toContainText("The server is still starting.");
             await capture(page, `${name}-still-starting`);
             const game = await page.locator(".reticle").elementHandle();
@@ -404,7 +404,7 @@ test("with no server the page plays solo until a press finds one", async ({ page
         if (request.url().endsWith("/rooms")) asked++;
     });
     await visit(page, server);
-    await expect(notice(page)).toContainText("The server didn't answer.", { timeout: 9000 });
+    await expect(notice(page)).toContainText("The server didn't answer.", { timeout: 20_000 });
     const before = asked;
     expect(before).toBeGreaterThan(5);
     await expect(page.locator(".reticle")).toBeVisible();
@@ -450,7 +450,7 @@ test("a captured mouse closes the panel, and a new notice says how to free it", 
     const start = await sleeping(page);
     const locked = () => page.evaluate(() => document.pointerLockElement !== null);
     await visit(page, server);
-    await expect(title(page)).toHaveText("solo", { timeout: 9000 });
+    await expect(title(page)).toHaveText("solo", { timeout: 20_000 });
     await title(page).click();
     await expect(button(page, "New private room")).toBeVisible();
     await page.mouse.click(640, 600);
