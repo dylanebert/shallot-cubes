@@ -4,6 +4,7 @@ import { InterpolationTarget } from "@dylanebert/shallot/multiplayer";
 import { createSession } from "@dylanebert/shallot/multiplayer/testing";
 import { readRenderGlobalTransform } from "@dylanebert/shallot/rendering";
 import { TIMEOUT } from "@dylanebert/shallot/testing";
+import { GrabHand } from "./cubes";
 import { ClientSession, GAME, scene } from "./network";
 import { LocalPlayer, Player, PlayerInput } from "./player";
 
@@ -106,6 +107,45 @@ test("the local camera follows its avatar's interpolated placement between fixed
             z.push(peer.world.storage(Transform).translation.z.get(eye));
         }
         for (let i = 1; i < z.length; i++) expect(z[i]).toBeLessThan(z[i - 1]!);
+    } finally {
+        await session.dispose();
+    }
+});
+
+test("a seat is clear while empty, and its next player starts where the seat does, at rest", async () => {
+    const session = await createSession(GAME, { seed: 3, clients: 2 });
+    try {
+        const { world } = session.server;
+        const { player } = scene(world).players[1]!;
+        const pose = () => world.get(player, GlobalTransform)!.translation;
+        const enabled = (seat: number) =>
+            world.storage(Body).isEnabled.get(scene(world).players[seat]!.player);
+        await session.advance(30);
+        const start = pose();
+        expect([0, 1, 2, 3].map(enabled)).toEqual([1, 1, 0, 0]);
+        // Walking off, looking away and mid-jump, with presses already read.
+        const { client } = session.clients[1]!.world.resource(ClientSession);
+        client!.record([0, 1, 1.5, 0.3, 0, 5, 3, 2]);
+        await session.advance(20);
+        const left = pose();
+        expect(Math.hypot(left[0] - start[0], left[2] - start[2])).toBeGreaterThan(0.5);
+        session.clients[1]!.dispose();
+        await session.advance(20);
+        expect(enabled(1)).toBe(0);
+        expect(world.get(player, GrabHand)).toMatchObject({ consumed: 0, thrown: 0 });
+        const late = await session.join();
+        for (let tick = 0; tick < 30; tick++) {
+            await session.advance();
+            if (!enabled(1)) continue;
+            const [x, y, z] = pose();
+            expect([x, z]).toEqual([start[0], start[2]]);
+            expect(y).toBeLessThan(1.46);
+        }
+        const fresh = late.world.resource(ClientSession).client!;
+        expect(fresh.slot).toBe(1);
+        const seen = late.world.get(scene(late.world).players[1]!.player, GlobalTransform)!;
+        expect(seen.translation[0]).toBeCloseTo(start[0], 3);
+        expect(seen.translation[2]).toBeCloseTo(start[2], 3);
     } finally {
         await session.dispose();
     }

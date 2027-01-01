@@ -108,7 +108,7 @@ function avatar(world: World, x: number, z: number, seat: number) {
     world.add(eye, Transform);
     const player = world.create();
     world.add(player, Transform, { translation: [x, 1.45, z] });
-    world.add(player, Body, { type: BodyType.Kinematic });
+    world.add(player, Body, { type: BodyType.Kinematic, isEnabled: 0 });
     world.add(player, Shape, {
         kind: ShapeKind.Capsule,
         capsuleCenter1: [0, -0.6, 0],

@@ -23,7 +23,7 @@ import {
     Teleported,
 } from "@dylanebert/shallot/multiplayer";
 import { Arena, ArenaPlugin, returnPlayer, SLOTS } from "./arena";
-import { GrabHand, HeldCube } from "./cubes";
+import { dropCube, GrabHand, HeldCube } from "./cubes";
 import { PlayerMotion } from "./motion";
 import { LocalPlayer, LocalPlayerInputSystem, Player, PlayerInput } from "./player";
 
@@ -90,15 +90,16 @@ export function applyInput(world: World, player: number, v: readonly number[]) {
     input.grabPresses.set(player, v[6]!);
     input.throwPresses.set(player, v[7]!);
 }
-/** Empties a seat for its next player: hands free, avatar at its start. */
+/** Empties a seat: its cube dropped, its avatar in nobody's way. */
 export function clearSeat(world: World, slot: number) {
     const { player } = scene(world).players[slot]!;
-    returnPlayer(world, slot);
+    dropCube(world, slot + 1);
+    world.storage(Body).isEnabled.set(player, 0);
     world.remove(player, PlayerInput);
     world.storage(GrabHand).consumed.set(player, 0);
     world.storage(GrabHand).thrown.set(player, 0);
 }
-export const GAME_VERSION = "cubes-3";
+export const GAME_VERSION = "cubes-4";
 export const GAME: Game = {
     plugins: GAME_PLUGINS,
     schema: SCHEMA,
@@ -117,6 +118,8 @@ export const GAME: Game = {
         world.add(eid, ConnectionSlot, { slot });
         world.add(eid, OwnSeat);
         world.add(eid, Replicate, { rule: SLOTS.length + 1 + slot });
+        returnPlayer(world, slot);
+        world.storage(Body).isEnabled.set(scene(world).players[slot]!.player, 1);
     },
     rules(world, eid) {
         const slot = world.get(eid, ConnectionSlot)!.slot;
