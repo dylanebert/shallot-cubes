@@ -87,6 +87,33 @@ for (const simulated of [false, true]) {
     });
 }
 
+test("an avatar walks as fast as its player's stick is tilted", async () => {
+    const session = await createSession(GAME, { seed: 10, clients: 2 });
+    try {
+        const { world } = session.server;
+        const clients = session.clients.map((peer) => {
+            peer.world.step(0);
+            return peer.world.resource(ClientSession).client!;
+        });
+        await session.advance(20);
+        for (let i = 0; i < 20; i++) {
+            for (const [slot, client] of clients.entries())
+                client.record([0, slot === 0 ? 0.5 : 1, 0, 0, 0, 0, 0, 0]);
+            await session.advance();
+        }
+        const { velocity } = world.storage(Character);
+        for (const [slot, share] of [0.5, 1].entries()) {
+            const { player } = scene(world).players[slot]!;
+            const walk = world.storage(Player).speed.get(player);
+            expect(
+                Math.hypot(velocity.x.get(player), velocity.z.get(player)) / walk,
+            ).toBeCloseTo(share, 2);
+        }
+    } finally {
+        await session.dispose();
+    }
+});
+
 test("the local camera follows its avatar's interpolated placement between fixed ticks", async () => {
     const session = await createSession(GAME, { seed: 10, clients: 1 });
     try {

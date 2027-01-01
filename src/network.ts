@@ -99,7 +99,7 @@ export function clearSeat(world: World, slot: number) {
     world.storage(GrabHand).consumed.set(player, 0);
     world.storage(GrabHand).thrown.set(player, 0);
 }
-export const GAME_VERSION = "cubes-4";
+export const GAME_VERSION = "cubes-5";
 export const GAME: Game = {
     plugins: GAME_PLUGINS,
     schema: SCHEMA,
